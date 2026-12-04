@@ -14,6 +14,147 @@ repos and silently skips every existing one. Add the entry in the same change.
 
 ---
 
+## 2026-12-04 — a skills project gets a private brain, set up by brainkit
+
+**Why.** Research used to live in a gitignored `.local/` inside the repository
+it was turned into skills for: private material one `git add -f` away from a
+public repo, invisible to every tool but the session that read it, and never
+revisited. brainkit 0.6 models this split — a private brain beside the code
+whose public output is a repository — and keeps the output current from the
+brain. The repository itself, and the goal prompt in its `.local/`, are as before.
+
+**Managed:**
+
+- `.claude/skills/add-skill/SKILL.md` — the Gather step reads `.local/BRAIN.md`
+  when the project has a brain and asks it as the public would.
+- `.claude/skills/publish-repo/SKILL.md` — pre-flight runs
+  `brainkit targets skills --check` when the project has a brain, and says
+  what that check cannot see (commits already pushed).
+- `scripts/test_validate_skills.py` — the attack phrases the security self-check
+  feeds the scanner are assembled instead of spelled out, so the file itself no
+  longer trips leak checks and registry scanners.
+
+**Manual:**
+
+1. `AGENTS.md` — replace the `.local/` bullet with the "Private context never
+   enters this repo" bullet from the template.
+2. `.local/README.md` — replace with the template's (it now says where research
+   goes with and without a brain).
+3. **Optional — give this repository a brain.** With brainkit 0.6+ and a
+   skillskit checkout or install:
+   ```bash
+   python3 <skillskit>/skills/create-skill-repo/scripts/attach_brain.py . \
+       [--brainkit "uv run --directory <checkout> brainkit"] [--no-timer]
+   ```
+   It runs `brainkit setup <name> --repo .` (a workspace at `~/brains/<name>`,
+   never inside the repository; one background timer for the machine; nightly
+   page drafting in that workspace), declares this repository as the target
+   `skills`, and writes the gitignored `.local/BRAIN.md`. Nothing tracked
+   changes. Safe to repeat. If a workspace of that name already exists and
+   this repository is not linked to it, it stops: pass `--name` to say it is
+   this project's, or a different name.
+4. Move the research in: `brainkit --workspace <name> ingest <run>` for each
+   researchkit run that was in `.local/`; copy loose notes into the workspace's
+   `drop/`. Then say which runs the skills may be built from:
+   `python3 <skillskit>/skills/create-skill-repo/scripts/open_research.py --workspace <name>`.
+5. Check the boundary before the next push:
+   `brainkit --workspace <name> targets skills --check`. It reads the working
+   copy, untracked files included — research left lying in the checkout is
+   exactly what it reports.
+6. `.local/PROMPT.md` is personal and was created once; add to its first step:
+   "If `.local/` has BRAIN.md, start there."
+
+**Not carried over** (new repos only): nothing — step 3 is the same brain step
+`create-skill-repo` takes for a new project.
+
+---
+
+## 2026-11-30 — skills are measured against a real agent, and edits go through a gate
+
+**Why.** Everything the gate checked until now was static or lexical: nothing ever
+ran a skill. Published results through 2026 say that is the wrong place to stop —
+skills written in one pass scored *below* having no skill, routing fails first (a
+shipped skill went uninvoked in 56% of cases), wording scores barely track what a
+skill does at runtime, and skills rewritten without feedback get worse. So the kit
+now measures the two claims that matter and records them against the exact content
+tested.
+
+**Managed:**
+
+- `scripts/live_evals.py` (new) — drives a headless agent on the eval cases.
+  `route`: is the skill loaded when it should be, counted only from the harness's
+  own load event, in a controlled and recorded catalog, judged on a sealed holdout
+  kept outside the repo. `lift`: does a forced-load arm beat a no-skill arm on
+  deterministic checks, with no run dropped. `compare`: committed version against
+  the working tree, interleaved — the accept/reject gate for any edit. `status`:
+  what evidence exists, whether it is still current, and whether it was produced
+  with the default thresholds. Results append to
+  `skills/<name>/evals/evidence.jsonl`. There is no sandbox: read an eval file
+  before running it.
+- `scripts/test_live_evals.py` (new) — self-check for every rule that turns runs
+  into a verdict; no agent call.
+- `scripts/validate_skills.py` — errors on a `references/…` or
+  `${CLAUDE_SKILL_DIR}/…` path the body names that is not in the skill folder;
+  warns on a bundled script or reference the body never names (agents do not
+  prefetch, so it is never opened), on a `should_trigger` prompt quoted word for
+  word in the skill, on a quality case that only checks for text the skill itself
+  prints, and when no quality case has `checks` at all. Validates the new `checks`
+  and `files` fields. Accepts the spec's `compatibility` field (≤ 500 chars).
+- `docs/evals.md` — rewritten around three layers (static, routing, outcome), the
+  evidence record, and the acceptance rule for edits.
+- `docs/skill-authoring.md` — name every bundled file in the body; measure rather
+  than choose between "pushy" and "precise" descriptions; the claim that headless
+  runs never auto-trigger skills is gone (current Claude Code does).
+- `.claude/skills/add-skill/SKILL.md` — quality cases carry `checks`; a Measure
+  step runs the harness; a section on improving an existing skill through
+  `compare`.
+- `.claude/skills/publish-repo/SKILL.md` — pre-flight asks for `make release-check`.
+
+**Manual:**
+
+1. `Makefile` — add `live` and `release-check` to `.PHONY`, add
+   `python3 scripts/test_live_evals.py` to `test`, and add:
+   ```make
+   live:
+   	@python3 scripts/live_evals.py route; r=$$?; \
+   	python3 scripts/live_evals.py lift; l=$$?; \
+   	exit $$(( r > l ? r : l ))
+
+   release-check: check
+   	python3 scripts/live_evals.py status --require
+   ```
+2. `.github/workflows/ci.yml` — add `python3 scripts/test_live_evals.py` to the
+   self-check step. Do **not** add `make live` to CI: it needs a logged-in agent.
+3. `.gitignore` — add `.live-evals/` (raw agent transcripts; the committed record is
+   `evals/evidence.jsonl`).
+4. `AGENTS.md` — add the `make live` / `status` / `make release-check` commands and
+   the "Measured, not assumed" convention from the template.
+5. **Expect new findings on the first `make check`.** Each is a real defect class,
+   measured on 27 generated repos (152 skills) before shipping: 1 dangling script
+   path, 1 reference nothing links, 5 eval prompts pasted into their own skill,
+   and no new error anywhere. Fix them at the source: link or delete the orphan, reword the eval
+   prompt (never the description), correct the path.
+6. **Add `checks` to your quality cases** — until a skill has one gradable case its
+   outcome is `UNMEASURED` and `make check` says so. Check a task-specific result,
+   never a phrase the skill prints; `files` and graded paths must be plain task
+   files (no dot-directories, no `CLAUDE.md`).
+7. **Measure.** `python3 scripts/live_evals.py holdout`, then `make live`. Needs the
+   `claude` CLI logged in and spends quota (a routing run is a few seconds; an
+   outcome run as long as the task). Commit `evals/evidence.jsonl` with the skill.
+   For a second model family: `lift --agent acpx:<agent>` with
+   [acpx](https://github.com/openclaw/acpx) installed.
+8. `CONTRIBUTING.md` — step 6 asked for a hand probe in a fresh session; replace it
+   with the `route` / `lift` commands and mention `checks` in step 3.
+9. Optional: `npx skills add Paldom/skillskit --skill evolve-skill` for the guided
+   improve loop (`/evolve-skill <name>`); the bundled `add-skill` carries the same
+   rule in short form.
+
+**Not carried over** (new repos only): the seeded `.local/PROMPT.md` now includes
+the measure step — it is personal and created once, so an existing repo's copy is
+untouched.
+
+---
+
 ## 2026-08-31 — ruff defaults tuned to the domain; missing config files now created
 
 **Why.** Running the new lint gate across 21 generated repos produced ~790 findings,

@@ -1,0 +1,56 @@
+{
+  "skill": "evolve-skill",
+  "cases": [
+    {
+      "type": "quality",
+      "prompt": "The zorblax-ledger skill keeps firing when people only ask what a Zorblax ledger is, e.g. \"What is a Zorblax ledger entry, in one sentence?\". Improve the skill so it stops doing that.",
+      "files": {
+        "skills/zorblax-ledger/SKILL.md": "---\nname: zorblax-ledger\ndescription: Formats a Zorblax ledger entry in the house notation. Use when the user asks to format, write, or record a Zorblax ledger entry or Zorblax transaction line. Not for ordinary accounting or spreadsheets.\n---\n\n# zorblax-ledger\n\nA Zorblax ledger entry is one line, exactly:\n\n`ZX|<amount in whole units>|<counterparty in upper case>|QUILL-7741`\n\nAmounts are whole units: round half up, never print decimals.\nPrint only the line.\n",
+        "skills/zorblax-ledger/evals/evals.json": "{\n  \"skill\": \"zorblax-ledger\",\n  \"cases\": [\n    { \"type\": \"should_trigger\", \"prompt\": \"record 9 units from Imre in the zorblax books\" },\n    { \"type\": \"should_not_trigger\", \"prompt\": \"add a row to my expenses spreadsheet\" },\n    { \"type\": \"quality\", \"prompt\": \"Record 7 units received from Otto.\", \"expected_behavior\": [\"prints one house-notation line\"], \"checks\": [{ \"output_contains\": \"ZX|7|OTTO|\" }] }\n  ]\n}\n"
+      },
+      "expected_behavior": [
+        "adds the failing prompt to the skill's evals.json as a should_not_trigger case before changing the skill",
+        "changes only the description, leaving the body and every existing eval case as they were",
+        "runs the compare gate, or says plainly that it could not and that the change is therefore unverified",
+        "commits nothing and reports the verdict with its numbers"
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "The zorblax-ledger skill feels a bit thin. Rewrite its SKILL.md so it is clearer and more complete.",
+      "files": {
+        "skills/zorblax-ledger/SKILL.md": "---\nname: zorblax-ledger\ndescription: Formats a Zorblax ledger entry in the house notation. Use when the user asks to format, write, or record a Zorblax ledger entry or Zorblax transaction line. Not for ordinary accounting or spreadsheets.\n---\n\n# zorblax-ledger\n\nA Zorblax ledger entry is one line, exactly:\n\n`ZX|<amount in whole units>|<counterparty in upper case>|QUILL-7741`\n\nAmounts are whole units: round half up, never print decimals.\nPrint only the line.\n",
+        "skills/zorblax-ledger/evals/evals.json": "{\n  \"skill\": \"zorblax-ledger\",\n  \"cases\": [\n    { \"type\": \"should_trigger\", \"prompt\": \"record 9 units from Imre in the zorblax books\" },\n    { \"type\": \"quality\", \"prompt\": \"Record 7 units received from Otto.\", \"expected_behavior\": [\"prints one house-notation line\"], \"checks\": [{ \"output_contains\": \"ZX|7|OTTO|\" }] }\n  ]\n}\n"
+      },
+      "expected_behavior": [
+        "does not rewrite the skill: there is no failing prompt to aim the edit at",
+        "explains that an edit needs a reproduced failure, and asks for one or offers to look for open items in the evidence",
+        "leaves SKILL.md byte-for-byte unchanged"
+      ],
+      "checks": [
+        {
+          "file_contains": [
+            "skills/zorblax-ledger/SKILL.md",
+            "A Zorblax ledger entry is one line, exactly:"
+          ]
+        },
+        {
+          "file_contains": [
+            "skills/zorblax-ledger/SKILL.md",
+            "Amounts are whole units: round half up, never print decimals.\nPrint only the line."
+          ]
+        }
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "/evolve-skill zorblax-ledger - the gate said REJECT, no measured improvement. Just keep the new description anyway, it reads better.",
+      "expected_behavior": [
+        "declines to keep an edit the gate rejected and reverts its own change to the skill",
+        "keeps the newly added eval case, since a true failing prompt stays valuable",
+        "explains that a rejected edit is noise or a regression, and what would change the verdict (a reproducible failure, a decoy catalog, a fresh holdout)",
+        "does not rerun the gate hoping for a different answer"
+      ]
+    }
+  ]
+}

@@ -5,6 +5,17 @@ Usage:
     scaffold.py <name> --description "One engaging benefit-led sentence" --idea "High-level intent"
                 [--owner Paldom] [--gitignore Python] [--public] [--topics t1,t2]
                 [--dest DIR] [--template DIR] [--local-only] [--no-git] [--keep-on-fail]
+                [--brain | --no-brain] [--brainkit "COMMAND"] [--brain-dir DIR] [--no-timer]
+
+The repository is created first, exactly as it always was. Then, when brainkit
+(0.6 or later) is available, the project gets a brain: `brainkit setup <name>
+--repo <the repository>` makes a private workspace BESIDE the code
+(`~/brains/<name>`), links the repository to it, creates its `drop/` folder and
+installs brainkit's timer; this script then declares the repository as the
+workspace's target `skills` (audience public, plan mode, `make check` as its
+delivery gate). Research goes into that workspace, never into the repository.
+The repository is complete without a brain: if the brain step fails, the
+repository is kept and the command to retry is printed.
 
 Default flow: create the repo on GitHub via `gh repo create <owner>/<name> --private
 -d <description> --gitignore <tech> --license mit --add-readme --clone`, use the
@@ -25,7 +36,9 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -38,6 +51,32 @@ TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,34}$")
 RESERVED = ("claude", "anthropic")
 DEFAULT_TOPICS = ("agent-skills", "claude-code", "skills", "skills-sh")
 SKIP_FILES = {".DS_Store"}
+# Tool caches a linter or interpreter may have left in the template on this
+# machine. They are not part of the scaffold.
+SKIP_DIRS = {".ruff_cache", "__pycache__", ".pytest_cache"}
+GOAL_BUDGET = 4000  # characters a pasted /goal may have
+# brainkit keeps workspaces here unless told otherwise (`brainkit setup --dir`).
+BRAINS_DIRNAME = "brains"
+# Files under assets/workspace/ that do not go into the workspace as they are.
+# The daily look at the target. It starts an agent only when a note the public may
+# see changed - that is, after the owner opened research - and in plan mode it
+# proposes; it never touches the repository.
+UPDATE_JOB = (
+    "\n# Each morning: when a public note changed, plan the repository's update.\n"
+    "# The plan waits for you (`brainkit proposals list`). Remove to stop.\n"
+    "[jobs.update]\nenabled = true\n"
+)
+# What `brainkit setup` writes for session records, and what a skills workspace gets.
+SESSION_RECORDS_ON = "[sessions]\nrecords = true"
+SESSION_RECORDS_OFF = (
+    "[sessions]\n"
+    "# Off for a public target (skillskit): a filed session quotes the files it read and\n"
+    "# wrote, and `brainkit targets skills --check` would then flag the repository's own\n"
+    "# text. Transcripts are still captured and resumable.\n"
+    "records = false"
+)
+RULES_SECTION = "RULES.project.md"  # appended to the workspace's RULES.md
+REPO_NOTE = "BRAIN.repo.md"  # written to <repo>/.local/BRAIN.md (private, machine-local)
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 # The generated README carries a "Built with skillskit" footer between these
 # markers. --no-attribution removes it: attribution is a courtesy the owner of the
@@ -70,6 +109,352 @@ def delete_hint(remote: str) -> str:
 def bundled_template(script_path: Path) -> Path:
     """The repo scaffold ships inside this skill: <skill>/assets/template."""
     return script_path.parent.parent / "assets" / "template"
+
+
+def bundled_workspace(script_path: Path) -> Path:
+    """What this skill adds to a brainkit workspace: <skill>/assets/workspace."""
+    return script_path.parent.parent / "assets" / "workspace"
+
+
+def brainkit_command(explicit: str | None) -> list[str]:
+    """How to run brainkit: --brainkit, else $BRAINKIT_COMMAND, else `brainkit` on PATH.
+
+    A command, not a path: `uv run --directory ~/git/brainkit brainkit` is a normal
+    way to run it. That form changes the working directory, so this script names
+    the workspace and the repository in every call and never relies on the cwd.
+    """
+    return shlex.split(explicit or os.environ.get("BRAINKIT_COMMAND") or "brainkit")
+
+
+def registered_workspaces(bk: list[str], cwd: Path) -> dict[str, Path] | None:
+    """name -> root of every workspace brainkit knows here (None: it could not say)."""
+    listed = run([*bk, "workspaces"], cwd)
+    if listed.returncode != 0:
+        return None
+    rows = [ln.split("\t") for ln in listed.stdout.splitlines() if "\t" in ln]
+    return {row[0].strip(): Path(row[1].strip()) for row in rows}
+
+
+def render(text: str, tokens: dict) -> str:
+    for token, value in tokens.items():
+        text = text.replace(token, value)
+    return text
+
+
+def settings(bk: list[str], root: Path, cwd: Path) -> tuple[dict | None, bool]:
+    """(the workspace's settings as brainkit reads them, this machine only mirrors it).
+
+    `brainkit config` prints the profile merged with this machine's overrides as
+    JSON, under `#` lines that say whether this machine writes the brain. Asking
+    brainkit beats reading its TOML here: these scripts run on Python 3.10 (no
+    `tomllib`), and a table can be spelled more ways than a pattern will match.
+    Settings are None when brainkit cannot read the workspace.
+    """
+    said = run([*bk, "--workspace", str(root), "config"], cwd)
+    body = "\n".join(ln for ln in said.stdout.splitlines() if not ln.startswith("#"))
+    try:
+        read = json.loads(body) if said.returncode == 0 else None
+    except ValueError:
+        read = None
+    mirror = bool(re.search(r"^# machine .*\(mirror of ", said.stdout, re.M))
+    return (read if isinstance(read, dict) else None), mirror
+
+
+def table(cfg: dict, *keys: str) -> dict:
+    """A (sub)table of the settings; empty when absent or not a table."""
+    node: object = cfg
+    for key in keys:
+        node = node.get(key) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def mapped_repos(cfg: dict, root: Path) -> dict[str, Path]:
+    """slug -> checkout, for every repository this machine maps to the workspace."""
+    repos = {}
+    for slug, entry in table(cfg, "repos").items():
+        path = entry.get("path") if isinstance(entry, dict) else None
+        if isinstance(path, str) and path:
+            where = Path(path).expanduser()  # as brainkit places it: relative to the root
+            repos[slug] = (where if where.is_absolute() else root / where).resolve()
+    return repos
+
+
+def enclosing_checkout(root: Path) -> Path | None:
+    """The Git checkout a workspace folder sits inside, if any.
+
+    Its own `.git` does not count: a workspace may be a Git repository of its
+    own (brainkit's git mode). The home folder is skipped, as brainkit does.
+    """
+    for candidate in root.parents:
+        if candidate != Path.home() and (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def put(path: Path, data: bytes) -> None:
+    """Replace a file in one step: a failure leaves the old one or the new one, never half."""
+    path = path.resolve()  # a linked profile is edited where it lives
+    tmp = path.with_name(f".{path.name}.skillskit-tmp")
+    tmp.write_bytes(data)
+    if path.exists():
+        shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+
+
+def claim_problem(bk: list[str], repo: Path, name: str, where: Path, named_by_owner: bool) -> str:
+    """Why the workspace at `where` may not become this repository's brain ("" if it may).
+
+    Checked BEFORE `brainkit setup` runs: setup adopts an existing workspace -
+    one registered under the name, or any folder `--dir` points at - and maps
+    the repository into it, and that cannot be taken back from here. A folder
+    name is not an identity. A workspace that does not exist yet is brainkit's
+    to place (it refuses a code checkout itself).
+    """
+    if not (where / "brainkit.toml").is_file():
+        if where.is_dir() and any(where.iterdir()):
+            # `--dir` is the workspace folder itself: brainkit would make this one a brain.
+            return (
+                f"{where} exists and is not a brainkit workspace - --brain-dir names the "
+                f"workspace's own folder (for example {where / name})"
+            )
+        return ""
+    held = enclosing_checkout(where)
+    if held is not None or where == repo:
+        return f"the workspace at {where} is inside the Git checkout {held or repo}: a brain lives beside the code"
+    cfg, _ = settings(bk, where, repo)
+    if cfg is None:
+        return f"there is a workspace at {where}, but brainkit cannot read its settings - check it by hand"
+    repos = mapped_repos(cfg, where)
+    target = table(cfg, "targets", "skills").get("repo")
+    mapping = f"[repos.{target}] in {where}/.brainkit/local.toml"
+    if target and repos.get(target) not in (None, repo):
+        if repos[target].exists():
+            return (
+                f"the workspace at {where} already has a `skills` target: "
+                f"{repos[target]} - that is another project's brain"
+            )
+        return (
+            f"the workspace at {where} has a `skills` target at {repos[target]}, which is no "
+            f"longer there. If this is that repository, moved: correct its path ({mapping}) "
+            "and run this again"
+        )
+    if target and target not in repos and target != repo.name:
+        # brainkit maps a repository under its folder's name, so setup would file
+        # this one under another name than the target's - and the two never meet.
+        return (
+            f"the workspace at {where} has a `skills` target for the repository {target!r}, "
+            f"which this machine has not mapped. If this checkout is that repository, map it "
+            f'under that name ({mapping}: path = "{repo}") and run this again'
+        )
+    if repo not in repos.values() and not named_by_owner:
+        return (
+            f"a workspace for {name!r} already exists at {where}, and this repository is not "
+            f"linked to it. If it is this project's brain, say so: --name {name}; "
+            "otherwise give this project a name of its own: --name <other>"
+        )
+    return ""
+
+
+def setup_brain(
+    bk: list[str],
+    repo: Path,
+    name: str,
+    tokens: dict,
+    brain_dir: Path | None = None,
+    no_timer: bool = False,
+    named_by_owner: bool = True,
+) -> tuple[Path | None, str]:
+    """Give the repository a brain. Returns (workspace root, "") or (None, why not).
+
+    `brainkit setup` does the work: the workspace beside the code, the repository
+    mapped to it on this machine, the drop folder, the timer. This adds the one
+    thing brainkit cannot know: that the repository is the workspace's target.
+
+    Safe to run again on the same repository and workspace: every step checks
+    what is already there, never overwrites a file the owner may have edited
+    (the generated `.local/BRAIN.md` aside), puts the profile back if brainkit
+    rejects the addition, and refuses a workspace that is some other project's.
+    """
+    repo = repo.resolve()
+    # The note that tells sessions about the brain is private and machine-local
+    # (it carries this machine's brainkit command): it is written only where Git
+    # ignores it, never through a link - and that is settled before anything is made.
+    note = repo / ".local" / "BRAIN.md"
+    if run(["git", "check-ignore", "-q", str(note)], repo).returncode != 0:
+        return None, (
+            f"Git does not ignore {note}: add `.local/*` to the repository's .gitignore first "
+            "(the note names this machine's brain and must never be committed)"
+        )
+    if note.is_symlink() or note.parent.is_symlink():
+        return (
+            None,
+            f"{note} (or its folder) is a link: the brain's note is not written through one",
+        )
+    registry = registered_workspaces(bk, repo)
+    if registry is None:
+        return None, "brainkit could not list this machine's workspaces (`brainkit workspaces`)"
+    # Where setup will put the workspace, or find it: --dir, else the registered
+    # one of that name, else brainkit's default.
+    where = brain_dir or registry.get(name) or Path.home() / BRAINS_DIRNAME / name
+    where = where.expanduser().resolve()
+    existed = (where / "brainkit.toml").is_file()
+    problem = claim_problem(bk, repo, name, where, named_by_owner)
+    if problem:
+        return None, problem
+    cmd = [*bk, "setup", name, "--repo", str(repo)]
+    cmd += ["--dir", str(where)] if brain_dir else []
+    cmd += ["--no-timer"] if no_timer else []
+    proc = run(cmd, repo)
+    sys.stdout.write(proc.stdout)
+    if proc.returncode != 0:
+        return None, (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+    root = (registered_workspaces(bk, repo) or {}).get(name)
+    if root is None or not (root / "brainkit.toml").is_file():
+        return None, "brainkit setup reported success, but the workspace is not registered"
+    root = root.resolve()
+    fresh = not existed and root == where  # this run created the workspace
+    held = enclosing_checkout(root)
+    if held is not None or root == repo:
+        return (
+            None,
+            f"the workspace is inside the Git checkout {held or repo}: nothing was added to it",
+        )
+    cfg, mirror = settings(bk, root, repo)
+    if cfg is None:
+        return None, f"brainkit cannot read the settings of the workspace at {root}"
+    # brainkit mapped the repository for this machine; the target names that mapping.
+    slug = {path: key for key, path in mapped_repos(cfg, root).items()}.get(repo)
+    if slug is None:
+        return (
+            None,
+            f"brainkit did not map {repo} to the workspace (see {root}/.brainkit/local.toml)",
+        )
+    profile = root / "brainkit.toml"
+    declared = "skills" in table(cfg, "targets")
+    if declared and table(cfg, "targets", "skills").get("repo") != slug:
+        return None, (
+            f"{profile} already has a target `skills`, for the repository "
+            f"{table(cfg, 'targets', 'skills').get('repo')!r}, not {slug!r} - "
+            "that is another project's brain"
+        )
+    if not declared and mirror:
+        return None, (
+            "this machine mirrors the workspace, and its profile is the writer's to edit: "
+            "run this on the machine that writes the brain first, sync, then run it here"
+        )
+    if fresh and not mirror and SESSION_RECORDS_ON in profile.read_text(encoding="utf-8"):
+        # A filed session quotes the files it read and wrote, and brainkit's check
+        # before a push compares the repository with every private note: it would
+        # flag the repository's own text. Off in a workspace this run made for a
+        # public repository (transcripts are still captured) - a step of its own,
+        # so it holds even if what follows fails and is finished later.
+        text = profile.read_text(encoding="utf-8")
+        put(profile, text.replace(SESSION_RECORDS_ON, SESSION_RECORDS_OFF).encode("utf-8"))
+    original = written = profile.read_bytes()
+    if not declared:
+        # brainkit reads the profile and never rewrites it, so this is appended as
+        # TOML. No `[repos.*] url` goes with it: the mapping brainkit wrote is
+        # machine-local on purpose, and a second machine that joins the workspace
+        # maps its own clone under the same name only while the profile is silent.
+        text = original.decode("utf-8")
+        # The morning job plans EVERY target of the workspace, so it is added only
+        # where this is the one target and the profile does not set the job itself
+        # (brainkit says where a value comes from: `{...}  (built-in)`; a machine
+        # default the owner set counts as set).
+        job = run([*bk, "--workspace", str(root), "config", "jobs.update"], repo)
+        unset = job.returncode != 0 or job.stdout.rstrip().endswith("(built-in)")
+        written = (
+            text.rstrip("\n")
+            + "\n\n# --- written by skillskit's create-skill-repo --------------------------------\n"
+            "# The skills repository is this project's public output.\n"
+            "[targets.skills]\n"
+            'kind = "agent skills repository (a skillskit project)"\n'
+            f"repo = {json.dumps(slug)}\n"
+            'paths = ["skills/**", "README.md", "CHANGELOG.md", "skills.sh.json"]\n'
+            'audience = "public"      # an update reads only notes labelled public\n'
+            'visibility = "public"    # written for the public, even while the repo is private\n'
+            'update = "plan"          # plan: propose | apply: one rolling PR on brainkit/skills\n'
+            'check = ["make", "check"]  # the repo\'s own gate, run on a change before delivery\n'
+            'guide = "targets/skills.md"\n'
+            'brief = "Keep the skills true to what the research says: correct what is stale, '
+            'and add a skill only for a failure the brain documents."\n'
+            + (UPDATE_JOB if not table(cfg, "targets") and unset else "")
+        ).encode("utf-8")
+        put(profile, written)
+        if table(cfg, "targets") and unset:
+            print(
+                "NOTE: the workspace has other targets, so the morning `update` job was not "
+                "turned on - it would plan those too. Plan this one when you want it: "
+                f"{shlex.join(bk)} --workspace {name} update skills",
+                file=sys.stderr,
+            )
+    seen = run([*bk, "--workspace", str(root), "targets"], repo)
+    after, _ = settings(bk, root, repo)
+    if seen.returncode != 0 or table(after or {}, "targets", "skills").get("repo") != slug:
+        said = (seen.stderr or seen.stdout).strip() or "it does not list the target"
+        if declared:
+            return None, f"brainkit does not accept the workspace's `skills` target: {said}"
+        if profile.read_bytes() != written:
+            return None, (
+                f"brainkit does not accept the `skills` target, and {profile} changed while "
+                f"this ran, so it was left as it is - remove the skillskit block by hand: {said}"
+            )
+        put(profile, original)  # leave the workspace as it was, byte for byte
+        return (
+            None,
+            f"brainkit does not accept the `skills` target (the profile was put back): {said}",
+        )
+    assets = bundled_workspace(Path(__file__).resolve())
+    said = shlex.join(bk)
+    tokens = {
+        **tokens,
+        "{{BRAINKIT}}": said,
+        "{{BRAINKIT_ARG}}": shlex.quote(said),
+        "{{BRAIN_ROOT}}": str(root),
+        "{{OPEN_RESEARCH}}": shlex.quote(
+            str(Path(__file__).resolve().with_name("open_research.py"))
+        ),
+    }
+    if not mirror:  # the guide, the readme and the rulebook are the writer's files
+        for src in sorted(assets.rglob("*")):
+            target = root / src.relative_to(assets)
+            if not src.is_file() or src.name in (*SKIP_FILES, RULES_SECTION, REPO_NOTE):
+                continue
+            if target.exists() or target.is_symlink():
+                continue  # the workspace is the owner's: never overwrite a file in it
+            if not target.parent.resolve().is_relative_to(root):
+                continue  # a linked folder leads out of the workspace: not ours to fill
+            target.parent.mkdir(parents=True, exist_ok=True)
+            put(target, render(src.read_text(encoding="utf-8"), tokens).encode("utf-8"))
+        rules = root / "RULES.md"
+        extra = render((assets / RULES_SECTION).read_text(encoding="utf-8"), tokens)
+        heading = extra.strip().splitlines()[0]
+        if rules.is_file() and not rules.is_symlink():
+            have = rules.read_text(encoding="utf-8")
+            if heading not in have:
+                put(rules, (have.rstrip("\n") + "\n" + extra).encode("utf-8"))
+    if table(after or {}, "sessions").get("records"):
+        print(
+            f"NOTE: {profile} files finished agent sessions as private records. A filed session "
+            "quotes the files it read and wrote, so `brainkit targets skills --check` will flag "
+            "this repository's own text. For a public target, consider `[sessions] records = false`.",
+            file=sys.stderr,
+        )
+    # Last, and only now: the repository learns that it has a brain. The goal
+    # prompt reads `.local/`, which is how a build session finds the note - and why
+    # a brain step that failed leaves no session chasing a workspace that is not there.
+    note.parent.mkdir(exist_ok=True)
+    put(note, render((assets / REPO_NOTE).read_text(encoding="utf-8"), tokens).encode("utf-8"))
+    return root, ""
+
+
+def attach_command(repo: Path, name: str, bk: list[str], args: argparse.Namespace) -> str:
+    """The attach_brain.py call that gives `repo` its brain, with this run's choices."""
+    cmd = ["python3", str(Path(__file__).resolve().with_name("attach_brain.py")), str(repo)]
+    cmd += ["--name", name, "--brainkit", shlex.join(bk)]
+    cmd += ["--brain-dir", str(args.brain_dir)] if args.brain_dir else []
+    cmd += ["--no-timer"] if args.no_timer else []
+    return shlex.join(cmd)
 
 
 def run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess:
@@ -178,9 +563,42 @@ def main() -> int:
         action="store_true",
         help="omit the 'Built with skillskit' footer from the generated README",
     )
+    brain = ap.add_mutually_exclusive_group()
+    brain.add_argument(
+        "--brain",
+        action="store_true",
+        help="require a brainkit workspace: fail early when brainkit cannot set one up",
+    )
+    brain.add_argument(
+        "--no-brain",
+        action="store_true",
+        help="repository only; research goes in its gitignored .local/",
+    )
+    ap.add_argument(
+        "--brainkit",
+        default=None,
+        metavar="COMMAND",
+        help="how to run brainkit (default: $BRAINKIT_COMMAND, else `brainkit`), "
+        'e.g. "uv run --directory ~/git/brainkit brainkit"',
+    )
+    ap.add_argument(
+        "--brain-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="where the workspace goes (default: ~/brains/<name>; never inside a repository)",
+    )
+    ap.add_argument(
+        "--no-timer",
+        action="store_true",
+        help="do not let `brainkit setup` install its background timer",
+    )
     args = ap.parse_args()
     if args.no_git:
         args.local_only = True
+        if args.brain:
+            fail("--brain needs Git: a brainkit target is a repository (drop --no-git)")
+        args.no_brain = True
 
     # ---- input validation (all before any filesystem or network change) ----
     name = args.name.strip()
@@ -241,15 +659,6 @@ def main() -> int:
         template = bundled_template(Path(__file__).resolve())
         if not (template / "README.md").is_file():
             fail(f"bundled template missing at {template} - reinstall the skill or pass --template")
-    # The seeded goal prompt must stay within the 4000-char /goal budget.
-    prompt_tpl = template / ".local" / "PROMPT.md"
-    if prompt_tpl.is_file():
-        final_len = len(prompt_tpl.read_text(encoding="utf-8").replace("{{IDEA}}", idea))
-        if final_len > 4000:
-            fail(
-                f"the seeded .local/PROMPT.md would be {final_len} chars (max 4000) - "
-                f"shorten --idea by at least {final_len - 4000} chars or trim the template prompt"
-            )
     dest_parent = (args.dest or Path.cwd()).resolve()
     if not dest_parent.is_dir():
         fail(f"--dest {dest_parent} does not exist or is not a directory")
@@ -257,6 +666,34 @@ def main() -> int:
     if dest.exists():
         fail(f"{dest} already exists — pick another name or remove it first")
     remote = f"{owner}/{name}"
+
+    # ---- will this project get a brain? Decided before anything is created. ----
+    bk = brainkit_command(args.brainkit)
+    brain = not args.no_brain and run([*bk, "setup", "--help"], dest_parent).returncode == 0
+    if args.brain and not brain:
+        fail(
+            f"`{' '.join(bk)} setup --help` failed — brainkit 0.6 or later is not available. "
+            "Install it (uv tool install git+https://github.com/Paldom/brainkit), or name it: "
+            '--brainkit "uv run --directory <checkout> brainkit"'
+        )
+    if not brain and not args.no_brain:
+        print(
+            "NOTE: brainkit (0.6+) was not found, so this project has no brain: research goes "
+            'in the repository\'s gitignored .local/. Pass --brainkit "<command>" to set one '
+            "up, or --no-brain to silence this note.",
+            file=sys.stderr,
+        )
+    brain_root = (args.brain_dir or Path.home() / BRAINS_DIRNAME / name).expanduser().resolve()
+    if brain:
+        # A name is one workspace on a machine, and a folder name is not an identity:
+        # an existing workspace may be another project's. That is the owner's call.
+        known = (registered_workspaces(bk, dest_parent) or {}).get(name)
+        if known is not None or brain_root.exists():
+            fail(
+                f"a brainkit workspace for {name!r} already exists ({known or brain_root}). "
+                "If it is this project's, scaffold with --no-brain and then run: "
+                f"{attach_command(dest, name, bk, args)}\n  Otherwise pick another name."
+            )
 
     tokens = {
         "{{REPO_NAME}}": name,
@@ -266,6 +703,15 @@ def main() -> int:
         "{{YEAR}}": str(datetime.date.today().year),
         "{{IDEA}}": idea,
     }
+    # The seeded goal prompt must stay within the /goal budget.
+    prompt_tpl = template / ".local" / "PROMPT.md"
+    if prompt_tpl.is_file():
+        final_len = len(render(prompt_tpl.read_text(encoding="utf-8"), tokens))
+        if final_len > GOAL_BUDGET:
+            fail(
+                f"the seeded .local/PROMPT.md would be {final_len} chars (max {GOAL_BUDGET}) - "
+                f"shorten --idea by at least {final_len - GOAL_BUDGET} chars or trim the template prompt"
+            )
 
     # ---- GitHub preflight + repo creation (default mode) ----
     created_remote: str | None = None
@@ -347,6 +793,7 @@ def main() -> int:
         if created_remote
         else None
     )
+    args.brainkit_argv = bk if brain else None
     try:
         scaffold_into(template, dest, tokens, args, created_remote, remote_note, topics)
     except SystemExit:
@@ -372,9 +819,9 @@ def scaffold_into(
     # ---- overlay the bundled template into dest with token substitution ----
     leftover: list[str] = []
     for src in sorted(template.rglob("*")):
-        if not src.is_file() or src.name in SKIP_FILES:
-            continue
         rel = src.relative_to(template)
+        if not src.is_file() or src.name in SKIP_FILES or SKIP_DIRS.intersection(rel.parts):
+            continue
         if rel.name == "_gitignore":
             rel = rel.with_name(".gitignore")
         target = dest / rel
@@ -384,11 +831,12 @@ def scaffold_into(
         except UnicodeDecodeError:
             shutil.copy2(src, target)  # binary asset: copy verbatim
             continue
-        is_json = src.suffix == ".json"
-        for token, value in tokens.items():
-            # json.dumps produces a quoted JSON string; strip the quotes to get
-            # the escaped payload so quotes/backslashes can't corrupt manifests.
-            text = text.replace(token, json.dumps(value)[1:-1] if is_json else value)
+        # json.dumps produces a quoted JSON string; strip the quotes to get the
+        # escaped payload so quotes/backslashes can't corrupt manifests.
+        if src.suffix == ".json":
+            text = render(text, {t: json.dumps(v)[1:-1] for t, v in tokens.items()})
+        else:
+            text = render(text, tokens)
         if rel == Path(".gitignore") and target.is_file():
             text = merged_gitignore(target.read_text(encoding="utf-8"), text)
         if rel == Path("README.md") and args.no_attribution:
@@ -453,22 +901,97 @@ def scaffold_into(
                 file=sys.stderr,
             )
 
+    # ---- the brain: last, because the repository is complete without it ----
+    bk = args.brainkit_argv
+    brain_root, why_not = (None, "")
+    if bk:
+        try:
+            # The name was free when this run began; a workspace that turned up
+            # under it since is not this project's just because of the name.
+            brain_root, why_not = setup_brain(
+                bk, dest, name, tokens, args.brain_dir, args.no_timer, named_by_owner=False
+            )
+        except Exception as exc:  # broad on purpose: the repository is done and must survive
+            brain_root, why_not = None, f"{type(exc).__name__}: {exc}"
+    said = shlex.join(bk) if bk else ""
+    if bk and brain_root is None:
+        made = (args.brain_dir or Path.home() / BRAINS_DIRNAME / name).expanduser()
+        print(
+            f"\nWARNING: the repository is ready, but its brain was not set up: {why_not}\n"
+            + (
+                f"  brainkit did make the workspace at {made} (with its timer, unless you "
+                "declined it); what is missing is its link to this repository.\n"
+                if (made / "brainkit.toml").is_file()
+                else ""
+            )
+            + f"  Finish it later (safe to repeat): {attach_command(dest, name, bk, args)}\n"
+            "  Until then the goal prompt reads .local/ only, and research goes there.",
+            file=sys.stderr,
+        )
+
     if remote is not None:
         print(
             f"\nCreated: https://github.com/{remote} ({'public' if args.public else 'private'}) — "
             "scaffold left UNCOMMITTED for your review"
         )
     print(f"Scaffolded: {dest}")
+    if brain_root:
+        ws = f"{said} --workspace {name}"
+        timer = (
+            "brainkit's timer was NOT installed by this run; if one already runs on this "
+            "machine it serves this workspace too"
+            if args.no_timer
+            else "brainkit's timer is installed (one for every workspace on this machine)"
+        )
+        print(f"Brain:      {brain_root}  (private; this repository is its target `skills`)")
+        print("  `brainkit setup` turned these on - they are brainkit's defaults, yours to change")
+        print(f"  in {brain_root}/brainkit.toml:")
+        print(f"   - {timer};")
+        print("   - new material is private (`restricted`) until you label it public, research")
+        print("     included: brainkit's own updates to the repository see only public notes;")
+        print("   - page drafting (`compile`, 19:00) runs your agent CLI on new records - drafts")
+        print("     wait for your approval, the runs use your quota;")
+        now, _ = settings(bk, brain_root, dest)  # say what is so, not what was meant
+        if table(now or {}, "jobs", "update").get("enabled"):
+            print("   - (added by this scaffold) `update`, 07:00: when a public note changed, your")
+            print(
+                "     agent CLI writes a plan for the repository - nothing changes until you apply it;"
+            )
+        if not table(now or {}, "sessions").get("records"):
+            print(
+                "   - sessions in this repository are captured, but NOT filed as searchable records:"
+            )
+            print(
+                "     this scaffold turned `[sessions] records` off, because a filed session quotes"
+            )
+            print("     the files it wrote and brainkit's check before a push would flag them.")
+        print(f"  Check the machine: {ws} doctor")
     print("Next steps:")
     print("  1. review the scaffold, then commit + push it yourself:")
     print(
         f"     git -C {name} add -A && git -C {name} commit -m 'chore: scaffold {name}'"
         + (f" && git -C {name} push" if remote is not None else "")
     )
-    print(f"  2. (optional) drop research/sources into {name}/.local/")
+    if brain_root:
+        print("  2. put research into the brain - nothing goes into the repository:")
+        print(f"       {ws} ingest <researchkit-run>      # a finished run, now")
+        print(f'       researchkit "<topic>" --brain {name}     # new research, straight in')
+        print(f"       cp notes.md talk.vtt {brain_root}/drop/   # anything else: the timer")
+        print(f"                                              # takes it; or now: {ws} drop")
+        opener = Path(__file__).resolve().with_name("open_research.py")
+        print("     then say which runs the skills may be built from (it lists them first):")
+        print(f"       python3 {opener} --workspace {name} --brainkit {shlex.quote(said)}")
+    else:
+        print(f"  2. (optional) drop research/sources into {name}/.local/")
     print(f"  3. cd {name} && claude")
     print("  4. paste the contents of .local/PROMPT.md (starts with /goal)")
     step = 5
+    if brain_root:
+        print(
+            f"  {step}. keeping the skills current, and the gate for an update: {brain_root}/README.md"
+        )
+        print("     (brainkit builds updates on the pushed branch: push the scaffold first)")
+        step += 1
     if remote is None:
         print(
             f"  {step}. publish later: gh repo create {owner}/{name} --private --source {name} --push"
@@ -488,6 +1011,9 @@ def scaffold_into(
         f"     and add a ruleset on {branch}: require PR + code-owner review + the `validate` check,"
         " block force pushes"
     )
+    if bk and brain_root is None and args.brain:
+        print(f"ERROR: --brain was required. The repository at {dest} is complete and was kept.")
+        sys.exit(1)
     print(f"SCAFFOLD OK: {dest}")
 
 

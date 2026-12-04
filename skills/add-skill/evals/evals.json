@@ -87,19 +87,20 @@
       "type": "quality",
       "prompt": "the icon skill also fires when users ask for favicons in existing HTML, fix it",
       "expected_behavior": [
-        "collects the false-positive prompts and identifies overlapping keywords",
-        "adds a targeted Not-for exclusion instead of deleting positive triggers",
-        "re-checks sibling skill descriptions for overlap",
-        "re-runs the trigger eval reasoning for affected cases"
+        "adds the false-positive prompt to evals.json as a should_not_trigger case before touching the skill",
+        "makes one kind of edit - a targeted Not-for exclusion in the description - instead of deleting positive triggers or rewriting the body",
+        "runs the compare gate (or evolve-skill) against the committed version, or says plainly that no harness is available and the fix is unverified",
+        "keeps the edit only on ACCEPT, and commits nothing"
       ]
     },
     {
       "type": "quality",
       "prompt": "measure whether the changelog skill improves outputs and tune its description",
       "expected_behavior": [
-        "invokes the official skill-creator skill via the Skill tool when installed, otherwise follows the manual protocol",
-        "translates evals.json cases into the harness formats in a workspace without rewriting the committed file",
-        "applies any optimized description back through repo rules (single line, Not-for kept) and re-runs the validator"
+        "runs scripts/live_evals.py route and lift when the repo has it, otherwise the fallback in references/evals.md - and says which ran",
+        "reports missed and false triggers separately, and the lift verdict, with the model and harness they were measured on",
+        "rewrites the description at most once, from what was missed or falsely triggered, never by pasting an eval prompt",
+        "leaves the committed evals.json cases intact and the evidence record in the working tree"
       ]
     },
     {
@@ -109,6 +110,42 @@
         "puts deterministic steps in scripts/ with non-zero exit on failure",
         "considers disable-model-invocation for a side-effect skill and documents the choice",
         "keeps SKILL.md under 500 lines with references one level deep"
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "Add a skill named commit-style to this repo. Our team keeps writing commit subjects in the past tense and longer than 72 characters; the skill should make the agent write imperative-mood subjects of at most 72 characters, with a blank line before the body.",
+      "files": {
+        "README.md": "# team-skills\n\nSkills for our team.\n\n| Skill | Description |\n| --- | --- |\n",
+        "skills/README.md": "One folder per skill.\n"
+      },
+      "expected_behavior": [
+        "writes skills/commit-style/evals/evals.json with trigger and near-miss cases before the SKILL.md body",
+        "SKILL.md carries name == folder and a single-line description that says when to use it",
+        "says plainly whether the skill was measured against a real agent or only validated"
+      ],
+      "checks": [
+        {
+          "file_exists": "skills/commit-style/evals/evals.json"
+        },
+        {
+          "file_regex": [
+            "skills/commit-style/evals/evals.json",
+            "should_not_trigger"
+          ]
+        },
+        {
+          "file_regex": [
+            "skills/commit-style/SKILL.md",
+            "^name: commit-style$"
+          ]
+        },
+        {
+          "file_regex": [
+            "skills/commit-style/SKILL.md",
+            "^description: \\S.{60,}$"
+          ]
+        }
       ]
     }
   ]

@@ -49,6 +49,8 @@ MANAGED = (
     "scripts/run_evals.py",
     "scripts/test_run_evals.py",
     "scripts/test_validate_skills.py",
+    "scripts/live_evals.py",
+    "scripts/test_live_evals.py",
     ".claude/hooks/validate_skill_file.py",
     ".claude/hooks/guard_bash.py",
     ".claude/hooks/lint_python_file.py",

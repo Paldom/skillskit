@@ -12,12 +12,21 @@ distributed via the plugin manifest in `.claude-plugin/`.
   evals, security rules, manifests), `make lint` (ruff), `make evals` (trigger
   scoring), then the self-checks and the copy-sync check
 - Validate one file: `python3 scripts/validate_skills.py --file skills/<name>/SKILL.md`
+- Measure against a real agent (local only — needs a logged-in `claude`, spends
+  quota, never runs in CI): `make live`; what is measured and still current:
+  `python3 scripts/live_evals.py status`; the publish gate: `make release-check`
 - Re-sync the duplicated copies after editing a source: `python3 scripts/check_sync.py --fix`
 - Install the commit-time hooks once per clone: `make hooks`
 
 ## Non-negotiable conventions
 
 - **Eval-first**: write `skills/<name>/evals/evals.json` before the SKILL.md body.
+- **Measured, not assumed**: a skill is done when `scripts/live_evals.py` has
+  recorded that it is loaded when it should be (`route`) and that it beats no skill
+  (`lift`). An existing skill changes only through `compare` — reproduce the
+  failure as a case, one kind of edit, keep it on `ACCEPT`. Never open the sealed
+  holdout, never delete an eval case or an `evidence.jsonl` line to get a better
+  verdict, never rerun a gate hoping for one.
 - Frontmatter `description` is a **single line** (multi-line silently disables the
   skill), third person. Model-invoked skills add trigger phrasings and a "Not for …"
   exclusion; user-invoked ones (`disable-model-invocation: true`) are never routed,
@@ -49,13 +58,25 @@ distributed via the plugin manifest in `.claude-plugin/`.
   tree for the owner to review and commit. (The bash-guard hook additionally
   blocks `--no-verify` and force-pushes as a safety net; the server-side `main`
   ruleset is the real gate.)
-- `.local/` is gitignored personal material (only its README is committed) — read
-  ALL of it recursively, never commit its contents, never cite it as a committed
-  path.
+- **Private context never enters this repo.** `.local/` is the gitignored
+  personal area (only its README is committed) — read ALL of it recursively. If
+  it holds `BRAIN.md`, the project's research is in a private brain: that note
+  has the only commands to read it with, and they read as the public does. Never
+  query the brain any other way, and when it returns nothing, ask the owner — do
+  not widen the query. Never commit private material, never cite its paths or
+  note ids.
+- When brainkit or researchkit runs as `uv run --directory <checkout> …`, always
+  name the workspace, the brain and the repository explicitly (`--workspace`,
+  `--brain`, `--repo`, absolute paths): that form changes the working directory,
+  so brainkit cannot see where it was called from and falls back to a `./brain`
+  beside its own checkout — and `brainkit setup` would take that checkout for
+  the project.
 
 ## Where things are
 
 - Authoring rules: `docs/skill-authoring.md` · Eval methodology: `docs/evals.md`
+- Live harness: `scripts/live_evals.py` (real agent; evidence in each skill's
+  `evals/evidence.jsonl`, raw transcripts in the gitignored `.live-evals/`)
 - README shape (enforced by `make check`): `docs/readme-standard.md`
 - `.local/` is the gitignored personal working area (research packs, drafts) —
   read it when present, never commit its contents.
@@ -65,3 +86,11 @@ distributed via the plugin manifest in `.claude-plugin/`.
   workflow — prefer it over ad-hoc skill writing. The `publish-repo` skill
   (`skills/publish-repo/`) walks skills.sh deployment. The `upgrade-repo` skill
   (`skills/upgrade-repo/`) carries template changes into repos already generated.
+  `create-skill-repo` also holds the brain step (`scripts/attach_brain.py`,
+  `scripts/open_research.py`, `assets/workspace/`): what skillskit adds to a
+  workspace `brainkit setup` made. Test it only with a temp `BRAINKIT_CONFIG_DIR`,
+  `--brain-dir` under a temp folder and `--no-timer` — never against `~/brains`
+  or this machine's timer.
+  The `evolve-skill` skill (`skills/evolve-skill/`) changes an existing skill
+  behind the `compare` gate; its `scripts/live_evals.py` and `references/evals.md`
+  are synced copies — edit `scripts/` and `docs/`, then `check_sync.py --fix`.
