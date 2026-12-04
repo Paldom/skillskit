@@ -56,42 +56,59 @@ Then drop your research into a folder and say **"turn this research pack into a
 skill"** — or invoke any skill directly with `/<skill-name>`.
 
 Working inside this checkout? Codex and other Agent-Skills-standard agents
-discover the same five skills via the repo's `.agents/skills/` — no install
+discover the same six skills via the repo's `.agents/skills/` — no install
 needed.
 
 ## Skills
 
 | Skill | Description |
 | --- | --- |
-| [skill-from-research](skills/skill-from-research/) | Turns a research pack (reports, notes, transcripts) into installable skills — inventories the pack, verifies claims against primary sources, authors each skill eval-first. |
-| [create-skill-repo](skills/create-skill-repo/) | Scaffolds a complete standalone skills repository — GitHub repo, OSS hygiene, CI with a skills.sh consumer job, validation hooks, distribution manifests; the scaffold overlay stays uncommitted for your review. |
-| [add-skill](skills/add-skill/) | Authors or improves a single skill in any repository via the eval-first workflow — trigger evals before the body, validated before done; benchmarks via the official skill-creator harness when installed. |
+| [skill-from-research](skills/skill-from-research/) | Turns a research pack (reports, notes, transcripts) into installable skills — inventories the pack and holds a researchkit run to its contract, verifies each cited claim against its archived source, authors each skill eval-first. Reads a brainkit workspace's packs when given one. |
+| [create-skill-repo](skills/create-skill-repo/) | Scaffolds a complete skills project — the GitHub repository (OSS hygiene, CI with a skills.sh consumer job, validator, live-eval harness, hooks, manifests, a goal prompt) and, with brainkit, a private brain beside it that holds the research and keeps the repository current. The scaffold stays uncommitted for your review. |
+| [add-skill](skills/add-skill/) | Authors or improves a single skill in any repository via the eval-first workflow — trigger evals before the body, validated before done, then measured against a real agent: does it get loaded, and does it beat no skill. |
 | [publish-repo](skills/publish-repo/) | Publishes a skills repository to skills.sh deliberately — pre-flight gates, visibility flip, protections, a versioned `gh skill` release, and consumer-style verification. |
+| [evolve-skill](skills/evolve-skill/) | Improves an existing skill from a reproduced failure — one small edit, measured against the committed version side by side, accepted or rejected by a gate that never commits. |
 | [upgrade-repo](skills/upgrade-repo/) | Carries later skillskit improvements back into a repo scaffolded by an older version — refreshes the validator, eval runner, hooks and docs, and reports the customized files to merge by hand. |
 
 ## The flow
 
-1. **Research** — gather everything about your topic into a pack (deep-research
-   reports, notes, transcripts, examples). See
+1. **Create** — `/create-skill-repo <name> <idea>`: the skills repository, with
+   a `/goal` prompt in its gitignored `.local/`, and — when
+   [brainkit](https://github.com/Paldom/brainkit) is available — a private brain
+   beside it (`brainkit setup`), with the repository declared as its target.
+2. **Research** — into the brain, not into the repo:
+   `researchkit "<topic>" --brain <name>`, or `brainkit ingest <run>` for a pack
+   you have; then you say which runs the skills may be built from. Everything in
+   a brain is private until then. (No brainkit: the gitignored `.local/`.) See
    [what makes a good pack](skills/skill-from-research/references/research-pack.md).
-2. **Distill** — `/skill-from-research <path>`: the pack is inventoried, read in
-   full, and verified against primary sources; each finding becomes an
-   eval-first, single-purpose skill (a new repo is scaffolded via
-   `/create-skill-repo` when needed).
-3. **Review** — everything stays uncommitted in your working tree; you review,
+3. **Distill** — paste `.local/PROMPT.md` into a session in the repository, or
+   `/skill-from-research <pack>`: the pack is inventoried, held to researchkit's
+   contract, and verified claim by claim against its archived sources; each
+   finding becomes an eval-first, single-purpose skill.
+4. **Review** — everything stays uncommitted in your working tree; you review,
    commit, and push.
-4. **Ship** — `/publish-repo` walks the deliberate path to the skills.sh
-   catalogue: gates, visibility, protections, release, verification.
+5. **Measure** — `make live` runs each skill against a real agent and records the
+   result against the exact content tested: is it loaded on the prompts it should
+   be, and is the outcome better than with no skill. Method and limits:
+   [docs/evals.md](docs/evals.md).
+6. **Ship** — `/publish-repo` walks the deliberate path to the skills.sh
+   catalogue: gates, evidence, visibility, protections, release, verification.
+7. **Keep current** — the brain keeps developing its target: each morning, when
+   research you opened has changed, brainkit plans the repository's update (or,
+   in apply mode, opens a rolling pull request that already passed `make check`).
+   By hand, `/evolve-skill <name>` when a skill misbehaves. Either way the
+   failure becomes a test case, and an edit is kept only if it measurably beats
+   the committed version.
 
 Full walkthrough: [docs/guide.md](docs/guide.md).
 
 ## Repository structure
 
 ```
-skills/                        # the five distributed skills (this is what installs)
+skills/                        # the six distributed skills (this is what installs)
   create-skill-repo/assets/template/   # the complete repo scaffold, shipped inside the skill
 docs/                          # flow guide, authoring rulebook, eval methodology, deploying
-scripts/                       # deterministic validator (shared by hooks and CI)
+scripts/                       # validator and lexical evals (hooks, CI); live_evals.py (real agent, local)
 .claude/                       # dogfood: hooks that validate every SKILL.md write here
 .claude-plugin/                # plugin + marketplace manifests
 skills.sh.json                 # skills.sh repo-page groupings

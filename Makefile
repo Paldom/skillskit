@@ -1,4 +1,4 @@
-.PHONY: check validate lint evals test hooks
+.PHONY: check validate lint evals test hooks live release-check
 
 ## check: run every quality gate (what CI runs)
 check: validate lint evals test
@@ -28,7 +28,22 @@ evals:
 test:
 	python3 scripts/test_run_evals.py
 	python3 scripts/test_validate_skills.py
+	python3 scripts/test_live_evals.py
+	python3 scripts/test_pack_inventory.py
+	python3 scripts/test_scaffold.py
 	python3 scripts/check_sync.py
+
+## live: measure every skill against a real agent — routing, then outcome
+#  Needs a logged-in `claude` CLI and spends quota, so it is never part of `check`
+#  and never runs in CI. Appends to skills/<name>/evals/evidence.jsonl.
+live:
+	@python3 scripts/live_evals.py route; r=$$?; \
+	python3 scripts/live_evals.py lift; l=$$?; \
+	exit $$(( r > l ? r : l ))
+
+## release-check: the gate, plus current and passing live evidence for every skill
+release-check: check
+	python3 scripts/live_evals.py status --require
 
 ## hooks: install the commit-time layer (pre-commit + pre-push)
 hooks:

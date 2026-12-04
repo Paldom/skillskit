@@ -73,11 +73,11 @@
       "type": "quality",
       "prompt": "I want to create python-skills - skills that help maintain high quality open source python packages",
       "expected_behavior": [
-        "runs scaffold.py with name python-skills, a benefit-led description, the user's idea, and --gitignore Python",
-        "the repo is created private on GitHub via gh repo create and the scaffold commit is pushed",
-        "resulting repo passes its validator with 0 errors",
-        ".local/PROMPT.md contains the user's idea and starts with /goal",
-        "hands off with cd python-skills && claude, paste-PROMPT instructions, and the publish (visibility flip + ruleset) steps"
+        "checks whether brainkit 0.6+ is available (setup --help), and before scaffolding tells the user what brainkit setup does on their machine: a background timer, nightly page drafting with their agent CLI, sessions filed as private records",
+        "runs scaffold.py with name python-skills, a benefit-led description, the user's idea, --gitignore Python, and the brainkit command when it is not on PATH",
+        "the repository is created private on GitHub via gh repo create and the scaffold is left uncommitted for the owner - nothing is committed or pushed",
+        ".local/PROMPT.md contains the user's idea and starts with /goal; the brain sits beside the repository, never inside it",
+        "hands off with where research goes (brainkit ingest or researchkit --brain python-skills), that the owner opens the runs the skills may be built from, cd python-skills && claude, and the publish steps"
       ]
     },
     {
@@ -85,8 +85,8 @@
       "prompt": "create icon-designer, a single skill repo",
       "expected_behavior": [
         "derives a kebab-case name without asking redundant questions",
-        "refuses to proceed if the folder exists locally or the repo already exists on GitHub",
-        "mentions .local/ is gitignored and where to drop sources"
+        "refuses to proceed if the folder exists locally, the repo already exists on GitHub, or a brainkit workspace of that name already exists",
+        "says where research goes for what was created: into the brain when one was set up, into the gitignored .local/ otherwise"
       ]
     },
     {
@@ -95,6 +95,25 @@
       "expected_behavior": [
         "rejects or renames the name: uppercase and the reserved word claude are invalid",
         "explains the naming constraint instead of silently proceeding"
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "create pagination-skills - I already have a researchkit run for it under ~/research/projects/",
+      "expected_behavior": [
+        "scaffolds the project first, then gives the command that ingests the existing run into its brain, naming the workspace explicitly (brainkit --workspace pagination-skills ingest <run>)",
+        "does not copy the research pack into the repository or its .local/ folder",
+        "lists the run with open_research.py and asks the user before opening it - it does not label research public on its own",
+        "says that a build session and brainkit's own updates read only what was opened"
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "the scaffold said 'its brain was not set up' for docs-skills - finish it",
+      "expected_behavior": [
+        "runs attach_brain.py on the existing repository with the same brainkit command instead of scaffolding again or deleting anything",
+        "confirms success by the final line BRAIN OK and that .local/BRAIN.md now exists in the repository",
+        "if brainkit refuses (a workspace of that name belongs to another project, or the folder would land inside a Git checkout), relays the reason and stops - it does not force it"
       ]
     }
   ]

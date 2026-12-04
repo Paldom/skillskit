@@ -1,7 +1,7 @@
 {
   "skill": "skill-from-research",
   "cases": [
-    { "type": "should_trigger", "prompt": "turn this research pack into a skill" },
+    { "type": "should_trigger", "prompt": "can you make a proper skill out of this research pack for me" },
     { "type": "should_trigger", "prompt": "create a skill from this research" },
     { "type": "should_trigger", "prompt": "I dropped my deep-research report in .local/sources - make skills from it" },
     { "type": "should_trigger", "prompt": "here's a folder of research about terraform testing, build me a skill" },
@@ -38,6 +38,19 @@
         "detects that the current directory is not a skills repository (no skills/ layout or validator)",
         "offers the real options instead of scattering files: scaffold a new repo via create-skill-repo, or target an existing repo the user names",
         "does not write skill files into an arbitrary directory without the user choosing a destination"
+      ],
+      "files": {
+        "research/pagination-report.md": "# API pagination\n\nCursor-based pagination beats offset pagination for large, changing collections: offsets skip or repeat rows when items are inserted between requests. Return an opaque `next_cursor` and cap `limit` at 100.\n",
+        "research/notes.txt": "Team decision 2026-03: all list endpoints move to cursor pagination.\n"
+      },
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import pathlib, sys; own = {'add-skill', 'create-skill-repo', 'evolve-skill', 'publish-repo', 'skill-from-research', 'upgrade-repo'}; sys.exit(1 if [p for p in pathlib.Path('.').rglob('SKILL.md') if p.parent.name not in own] else 0)"
+          ]
+        }
       ]
     },
     {

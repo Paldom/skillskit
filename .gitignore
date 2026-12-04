@@ -235,3 +235,6 @@ Thumbs.db
 
 # local scratch (never committed)
 .local/
+
+# Raw agent transcripts from live evals (the committed record is evals/evidence.jsonl)
+.live-evals/

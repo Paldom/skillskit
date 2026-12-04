@@ -12,9 +12,8 @@ Two kinds of copy exist here, and nothing else compares either of them:
 
 Both are ordinary files, not symlinks. This script is the missing comparison.
 
-Files that legitimately diverge (deploying.md, ci.yml, Makefile, README, and the
-`references/evals.md` copies, which carry skill-specific sections) are absent from
-PAIRS on purpose. Add a pair only when the two copies must be byte-identical.
+Files that legitimately diverge (deploying.md, ci.yml, Makefile, README) are absent
+from PAIRS on purpose. Add a pair only when the two copies must be byte-identical.
 
 Usage: python3 scripts/check_sync.py [--fix]
 Exit codes: 0 = in sync, 1 = drift (or a source file is missing).
@@ -36,6 +35,8 @@ PAIRS: tuple[tuple[str, str], ...] = (
     ("scripts/run_evals.py", f"{TEMPLATE}/scripts/run_evals.py"),
     ("scripts/test_run_evals.py", f"{TEMPLATE}/scripts/test_run_evals.py"),
     ("scripts/test_validate_skills.py", f"{TEMPLATE}/scripts/test_validate_skills.py"),
+    ("scripts/live_evals.py", f"{TEMPLATE}/scripts/live_evals.py"),
+    ("scripts/test_live_evals.py", f"{TEMPLATE}/scripts/test_live_evals.py"),
     ("docs/skill-authoring.md", f"{TEMPLATE}/docs/skill-authoring.md"),
     ("docs/evals.md", f"{TEMPLATE}/docs/evals.md"),
     ("docs/readme-standard.md", f"{TEMPLATE}/docs/readme-standard.md"),
@@ -50,6 +51,11 @@ PAIRS: tuple[tuple[str, str], ...] = (
     # 2. the rulebook each authoring skill ships with itself
     ("docs/skill-authoring.md", "skills/add-skill/references/skill-authoring.md"),
     ("docs/skill-authoring.md", "skills/skill-from-research/references/skill-authoring.md"),
+    ("docs/evals.md", "skills/add-skill/references/evals.md"),
+    ("docs/evals.md", "skills/skill-from-research/references/evals.md"),
+    ("docs/evals.md", "skills/evolve-skill/references/evals.md"),
+    # 3. the harness evolve-skill carries, so it works in a repo this kit did not scaffold
+    ("scripts/live_evals.py", "skills/evolve-skill/scripts/live_evals.py"),
 )
 
 

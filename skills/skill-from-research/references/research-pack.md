@@ -22,11 +22,19 @@ documents must be extracted to text first — the inventory script flags them.
 
 ## Where a pack lives
 
-In a skills repo, packs belong in the gitignored `.local/` (conventionally
-`.local/sources/`): the agent reads it, the repository never ships it. Anywhere
-else, any folder works — pass its path to the skill. **Pack content is never
-cited from committed files**; facts that matter move into a skill's
-`references/` as cleaned, verified text.
+- **In the project's brain** (what `create-skill-repo` sets up when brainkit is
+  available): a private brainkit workspace beside the repository, by default
+  `~/brains/<name>/`. Packs are in its `raw/research/<run>/`, put there by
+  `brainkit --workspace <name> ingest <run>` or
+  `researchkit "<topic>" --brain <name>`, and the same material is searchable
+  as notes. Everything in it is private until the owner opens a run to the
+  skills; the repository's `.local/BRAIN.md` gives the commands and the rules.
+- **In a skills repo without a brain**: the gitignored `.local/` (conventionally
+  `.local/sources/`).
+- Anywhere else, any folder works — pass its path to the skill.
+
+**Pack content is never cited from committed files**; facts that matter move
+into a skill's `references/` as cleaned, verified text with their public URL.
 
 ## Distillation rules
 
@@ -73,25 +81,37 @@ single line, disjoint from its siblings.
 - Current repo has `skills/` + a validator or plugin manifest → author in place
   and register (catalog, changelog, groupings).
 - No skills repo → route to `create-skill-repo` (it seeds the new repo's
-  `.local/PROMPT.md` from the pack's idea) or ask the user to name a target.
+  `.local/PROMPT.md` from the pack's idea, and gives the project a brain to
+  ingest the pack into) or ask the user to name a target.
   Never scatter skill folders into an arbitrary directory.
 
 ## researchkit packs (the first-party producer)
 
 A [researchkit](https://github.com/Paldom/researchkit) run directory is a
 valid pack by construction (contract: researchkit's `docs/research-pack.md`,
-v1). Map it as:
+v2). `pack_inventory.py` enforces the parts a consumer must refuse on. Map it as:
 
+- `result.json` — provenance (models, providers, run status); its EXISTENCE
+  means the run completed — a directory without it is refused. Its
+  `skill_candidates` lists published skills the run found on the topic: prior
+  art to read before scoping.
 - `report.md` — the cited cross-provider synthesis: the primary text to
-  mine; its `## ` sections are the topic structure.
+  mine; its `## ` sections are the topic structure. `landscape.md` beside it
+  names every tool and standard the sources mention.
+- `claims.jsonl` — the handoff unit: one row per cited sentence and source
+  (`sentence`, `canonical_url`, `archive_status`, `material_file`, `hedges`,
+  `numbers`). `claims.labels.jsonl`, written by `researchkit verify <run>`,
+  labels each row `supported` / `unsupported` / `contradicted` / `unavailable`;
+  `unavailable` never counts as support. `pack_inventory.py --claims` joins the two.
 - `materials/*.md` — archived primary sources, one per URL, with flat
-  frontmatter: `url` (the citable link — cite THIS, not the gitignored
-  file path), `title`, `published` (recency signal for version-gating),
-  `source_type` (`social` = user-generated, lower trust), `content_kind`,
-  `content_digest`. Ingest only files `materials/index.json` lists as
-  `status: "fetched"`.
-- `result.json` — provenance (models, providers, preset fingerprint);
-  its EXISTENCE means the run completed — refuse a dir without it.
-- `subprojects/*/` — boosted runs: each child is itself a full pack;
-  recurse.
-- `run.log`, `config.json` — context, not content.
+  frontmatter: `url` (the citable link — cite THIS, not the file path), `title`,
+  `published` (recency signal for version-gating), `source_type` (`social` =
+  user-generated, lower trust), `content_kind`, `content_digest`.
+- `materials/index.json` — the manifest, and authoritative: use only files it
+  lists as `status: "fetched"`. A v2 manifest carries a `sha256` per file, the
+  digest of `claims.jsonl`, and `complete`; a pack that is unsealed, of an
+  unknown version, or whose hashes do not match is refused before anything is
+  read from it.
+- `subprojects/*/` — boosted runs: each child is itself a full pack; recurse.
+- `brain/`, `repos/`, `run.log`, `config.json` — the run's own brain, cloned
+  repositories and context: not content to distill.

@@ -36,6 +36,17 @@ VALID_DQ_ESCAPES = set('0abtnvfre"/\\N_LP xuU\t')
 KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$")
 KEY_NO_SPACE_RE = re.compile(r"^[A-Za-z0-9_-]+:\S")
 EVAL_TYPES = {"should_trigger", "should_not_trigger", "quality"}
+# Deterministic checks a quality case may carry; `scripts/live_evals.py lift` runs
+# them against a no-skill arm and a forced-load arm. Value shape per kind.
+CHECK_KINDS = {
+    "output_contains": "text",
+    "output_not_contains": "text",
+    "output_regex": "regex",
+    "file_exists": "text",
+    "file_contains": "pair",
+    "file_regex": "pair",
+    "command": "argv",
+}
 KNOWN_KEYS = {
     "name",
     "description",
@@ -57,7 +68,32 @@ KNOWN_KEYS = {
     "tags",
     "category",
     "metadata",
+    # Agent Skills spec field (environment requirements, max 500 chars). Runtimes
+    # ignore it, so it is safe to ship — though Codex's own authoring helper has
+    # rejected it, which is that helper's bug, not a reason to drop the field.
+    "compatibility",
 }
+MAX_COMPATIBILITY_LEN = 500
+
+# --- bundled files: what the body names must exist, and what ships must be named --
+# Agents do not prefetch a skill's files. In published tests a reference the body
+# linked was opened in 16 of 16 runs and one it never mentioned in 0 of 4. So a
+# path the body names that is not in the folder is a broken instruction (error),
+# and a script or reference nothing names is a file no agent will ever open (warn).
+SKILL_DIR_REF_RE = re.compile(r"\$\{?CLAUDE_SKILL_DIR\}?/([A-Za-z0-9_.\-/]+)")
+# A bare `references/x.md` style path: starts at a token boundary (so the
+# `skills/<name>/references/…` of some other repo is not ours) and names a file.
+# `assets/` is deliberately absent — in practice a bare `assets/…` is as often the
+# user's project as the skill's own folder.
+BARE_PATH_RE = re.compile(
+    r"(?<![\w./{}$<>*-])(?:\./)?((?:scripts|references)/[A-Za-z0-9_.\-/]*\.[A-Za-z0-9]{1,6})"
+    r"(?![\w/]|\.\w)"
+)
+INSTRUCTION_DIRS = ("scripts", "references")
+VENDORED_DIRS = {"node_modules", "__pycache__", ".venv", "venv", "site-packages", "vendor"}
+# A trigger prompt this long that the skill quotes word for word is testing
+# string matching, not routing.
+LEAK_MIN_WORDS = 5
 # --- security: what an installed skill must never do -------------------------
 # A skill is instructions plus scripts that land in someone else's agent after
 # `npx skills add`. Registry scanners flag these patterns, and audits keep finding
@@ -420,6 +456,13 @@ def check_skill_md(path: Path, distributed: bool) -> None:
                         'consider a negative trigger ("Not for ...") if any sibling skill could swallow its prompts',
                     )
 
+    compat = fields.get("compatibility")
+    if compat and len(split_scalar(compat["raw"])[0]) > MAX_COMPATIBILITY_LEN:
+        err(
+            path,
+            f"compatibility is over {MAX_COMPATIBILITY_LEN} chars (the Agent Skills spec limit)",
+        )
+
     # --- body ---
     if len(body) > MAX_BODY_LINES:
         warn(
@@ -428,6 +471,7 @@ def check_skill_md(path: Path, distributed: bool) -> None:
         )
     if not any(ln.strip() for ln in body):
         err(path, "skill body is empty")
+    check_file_references(path, "\n".join(body))
 
     # --- security: the instructions and everything shipped alongside them ---
     scan_security(path, text)
@@ -436,7 +480,7 @@ def check_skill_md(path: Path, distributed: bool) -> None:
     # --- evals ---
     evals = path.parent / "evals" / "evals.json"
     if evals.is_file():
-        check_evals(evals, distributed, user_invoked)
+        check_evals(evals, distributed, user_invoked, text)
     elif distributed:
         err(
             path,
@@ -445,6 +489,110 @@ def check_skill_md(path: Path, distributed: bool) -> None:
     else:
         warn(
             path, "no evals/evals.json (allowed for repo-internal dev skills, required for skills/)"
+        )
+
+
+def repo_root_of(skill_dir: Path) -> Path | None:
+    """`<root>/skills/<name>` or `<root>/.claude/skills/<name>` -> `<root>`."""
+    base = skill_dir.parent
+    if base.name != "skills":
+        return None
+    return base.parent.parent if base.parent.name == ".claude" else base.parent
+
+
+def check_file_references(path: Path, body: str) -> None:
+    """Every path the body names exists; every script and reference shipped is named."""
+    skill_dir = path.parent
+    root = repo_root_of(skill_dir)
+    prose = "\n".join(split_fences(body)[0])
+
+    def present(rel: str, also_root: bool = False) -> bool:
+        rel = rel.split("#")[0].split("?")[0].rstrip(".,;:")
+        if not rel or (skill_dir / rel).exists():
+            return True
+        return bool(also_root and root and (root / rel).exists())
+
+    # Only the unambiguous forms are errors. `${CLAUDE_SKILL_DIR}/…` and a
+    # `references/…` path can only mean this folder. A bare `scripts/…` may be the
+    # repo's or the user's script, so a miss there warns and names the fix.
+    for rel in sorted({m.group(1).rstrip(".,;:") for m in SKILL_DIR_REF_RE.finditer(body)}):
+        if not present(rel):
+            err(
+                path,
+                # (concatenated, not an f-string: doubled braces here would read as an
+                # unfilled template token to the scaffold's leftover-placeholder check)
+                "body names ${CLAUDE_SKILL_DIR}/" + rel + ", which is not in the skill folder — "
+                "the agent is sent to a file that does not exist; add it or fix the path",
+            )
+    # Bare paths are only checked outside code fences: a fence is as likely to show
+    # the layout of some other repo as to name a file of this skill.
+    for rel in sorted({m.group(1) for m in BARE_PATH_RE.finditer(prose)}):
+        if rel.startswith("references/"):
+            if not present(rel):
+                err(
+                    path,
+                    f"body names {rel!r}, which is not in the skill folder — the agent "
+                    "is sent to a reference that does not exist; add it or fix the path",
+                )
+        elif not present(rel, also_root=True):
+            warn(
+                path,
+                f"body names {rel!r}, found neither in the skill folder nor at the repo "
+                "root — if it is this skill's own script it is missing; name bundled "
+                "scripts as ${CLAUDE_SKILL_DIR}/scripts/… so the path cannot be misread",
+            )
+
+    # The reverse direction. Reachability, not a flat scan: a helper module a named
+    # script imports, or a schema a linked reference points at, is still reachable.
+    candidates = [
+        f
+        for d in INSTRUCTION_DIRS
+        for f in sorted((skill_dir / d).rglob("*"))
+        if f.is_file()
+        and not f.name.startswith((".", "__init__"))
+        and not VENDORED_DIRS.intersection(f.parts)
+        # things an agent opens or runs — not lockfiles and package manifests
+        and (d == "references" or f.suffix.lower() in SCANNED_SUFFIXES | {".md", ".txt"})
+    ]
+    corpus = body
+    reached: set[Path] = set()
+    grew = True
+    while grew:
+        grew = False
+        for f in candidates:
+            if f in reached:
+                continue
+            rel = f.relative_to(skill_dir)
+            nested = [p.as_posix() + "/" for p in rel.parents if len(p.parts) >= 2]
+            # The bare file name must stand alone: `e.py` is not named by `example.py`.
+            alone = rf"(?<![\w.-]){re.escape(f.name)}(?![\w-])"
+            named = (
+                any(n in corpus for n in (rel.as_posix(), *nested))
+                or re.search(alone, corpus) is not None
+                or bool(
+                    f.suffix == ".py"
+                    and re.search(rf"\b(?:import|from)\s+{re.escape(f.stem)}\b", corpus)
+                )
+            )
+            if not named:
+                continue
+            reached.add(f)
+            grew = True
+            try:
+                if f.stat().st_size < 1_000_000:
+                    corpus += "\n" + f.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                pass  # binary or unreadable: it is reachable, it just adds no text
+    orphans = [f.relative_to(skill_dir).as_posix() for f in candidates if f not in reached]
+    if orphans:
+        shown = ", ".join(orphans[:4]) + (
+            f" (+{len(orphans) - 4} more)" if len(orphans) > 4 else ""
+        )
+        warn(
+            path,
+            f"{len(orphans)} bundled file(s) the body never names: {shown} — agents do "
+            "not prefetch a skill's files, so an unnamed one is never opened; say in the "
+            "body when to read or run it, or delete it",
         )
 
 
@@ -473,7 +621,104 @@ def check_bundled_files(skill_dir: Path) -> None:
             continue  # binary or unreadable: nothing to scan, not a skill defect
 
 
-def check_evals(path: Path, distributed: bool, user_invoked: bool = False) -> None:
+def squash(text: str) -> str:
+    """Lower-case and collapse whitespace, for a wording-insensitive substring test."""
+    return " ".join(text.lower().split())
+
+
+def task_artifact(rel: str) -> bool:
+    """A seed or a graded file is a plain file of the task, inside the workspace.
+
+    Not harness configuration (`.claude/settings.json` would run hooks on the
+    machine doing the measuring), not an instruction file, not the installed
+    skill itself (a check on that passes by installation alone).
+    """
+    parts = Path(rel).parts
+    return (
+        bool(parts)
+        and not Path(rel).is_absolute()
+        and ".." not in parts
+        and not parts[0].startswith(".")
+        and parts[0] not in ("CLAUDE.md", "AGENTS.md")
+    )
+
+
+def check_case_checks(path: Path, where: str, case: dict, skill_text: str) -> int:
+    """Validate one quality case's `checks` (and `files`). Returns 1 if it can be graded."""
+    checks = case["checks"]
+    if not isinstance(checks, list) or not checks:
+        err(path, f'{where} "checks" must be a non-empty list of single-key objects')
+        return 0
+    sound = True
+    leaked = ""
+    flat = squash(skill_text)
+    for check in checks:
+        if not isinstance(check, dict) or len(check) != 1 or next(iter(check)) not in CHECK_KINDS:
+            err(path, f"{where} each check is one of {sorted(CHECK_KINDS)} mapped to its value")
+            sound = False
+            continue
+        ((kind, arg),) = check.items()
+        shape = CHECK_KINDS[kind]
+        pair = isinstance(arg, list) and len(arg) == 2 and all(isinstance(x, str) for x in arg)
+        if shape == "pair" and not pair:
+            err(path, f'{where} {kind} takes ["relative/path", "text"]')
+        elif shape == "argv" and not (
+            isinstance(arg, list) and arg and all(isinstance(x, str) for x in arg)
+        ):
+            err(path, f"{where} command takes an argv list of strings — never a shell string")
+        elif shape in ("text", "regex") and not (isinstance(arg, str) and arg.strip()):
+            err(path, f"{where} {kind} takes a non-empty string")
+        else:
+            target = arg if kind == "file_exists" else arg[0] if shape == "pair" else None
+            if target is not None and not task_artifact(target):
+                err(path, f"{where} {kind} grades {target!r} — not a file the task produces")
+                sound = False
+            pattern = arg if kind == "output_regex" else arg[1] if kind == "file_regex" else None
+            literal = (
+                arg if kind == "output_contains" else arg[1] if kind == "file_contains" else None
+            )
+            try:
+                # Only a regex on the ANSWER is tested against the skill: a file_regex
+                # checks the shape of a produced file, which an example may share.
+                matched = pattern and re.search(pattern, skill_text, re.M)
+                if matched and kind == "output_regex":
+                    leaked = leaked or pattern
+            except re.error as exc:
+                err(path, f"{where} {kind} is not a valid regular expression: {exc}")
+                sound = False
+            if literal and len(squash(literal)) >= 6 and squash(literal) in flat:
+                leaked = leaked or literal
+            continue
+        sound = False
+    files = case.get("files")
+    if files is not None and not (
+        isinstance(files, dict)
+        and all(
+            isinstance(k, str) and isinstance(v, str) and task_artifact(k) for k, v in files.items()
+        )
+    ):
+        err(
+            path,
+            f'{where} "files" maps task files (workspace-relative; no dot-directories, no '
+            "CLAUDE.md/AGENTS.md) to their text content",
+        )
+        sound = False
+    # The leak that made up most of one benchmark's reported gain: the "task" was
+    # passable by reading the answer out of the skill. Such a case measures that
+    # the skill was read, not that the work got done. One leaked check is enough.
+    if sound and leaked and skill_text:
+        warn(
+            path,
+            f"{where} has a check SKILL.md's own text satisfies ({leaked!r}) — it can pass "
+            "by copying and earns no credit toward lift; check a task-specific result",
+        )
+        return 0
+    return int(sound)
+
+
+def check_evals(
+    path: Path, distributed: bool, user_invoked: bool = False, skill_text: str = ""
+) -> None:
     try:
         raw = path.read_text(encoding="utf-8")
         data = json.loads(raw)
@@ -487,6 +732,7 @@ def check_evals(path: Path, distributed: bool, user_invoked: bool = False) -> No
         err(path, 'must be an object with a non-empty "cases" array')
         return
     counts = dict.fromkeys(EVAL_TYPES, 0)
+    measurable = 0
     for i, case in enumerate(cases):
         where = f"cases[{i}]"
         if not isinstance(case, dict):
@@ -510,6 +756,29 @@ def check_evals(path: Path, distributed: bool, user_invoked: bool = False) -> No
                     path,
                     f'{where} quality cases need "expected_behavior": [3-5 plain-language assertions]',
                 )
+            if "checks" in case:
+                measurable += check_case_checks(path, where, case, skill_text)
+    # A trigger prompt the skill quotes word for word passes by string matching.
+    # It is the commonest way a description gets overfitted to its own eval file,
+    # and it makes the routing number look better than the routing is.
+    haystack = squash(skill_text)
+    quoted = [
+        c["prompt"]
+        for c in cases
+        if isinstance(c, dict)
+        and c.get("type") == "should_trigger"
+        and isinstance(c.get("prompt"), str)
+        and len(c["prompt"].split()) >= LEAK_MIN_WORDS
+        and squash(c["prompt"]).strip("\"'.?! ") in haystack
+    ]
+    if haystack and quoted:
+        warn(
+            path,
+            f"{len(quoted)} should_trigger prompt(s) appear word for word in SKILL.md "
+            f"(e.g. {quoted[0]!r}) — that case tests string matching, not routing; "
+            "reword the prompt, never paste eval prompts into the skill",
+        )
+
     report = err if distributed else warn
     # A user-invoked skill (`disable-model-invocation: true`) is reached by typing
     # /name — no router ever weighs its description, so trigger cases have nothing
@@ -527,6 +796,12 @@ def check_evals(path: Path, distributed: bool, user_invoked: bool = False) -> No
             )
     if counts["quality"] < 1:
         report(path, "no quality cases (need ≥1, ideally 3-5, with expected_behavior assertions)")
+    elif not measurable and distributed:
+        warn(
+            path,
+            "no quality case has deterministic `checks` — whether this skill makes the "
+            "outcome better than no skill cannot be measured (docs/evals.md)",
+        )
     elif counts["quality"] < 3:
         warn(
             path,

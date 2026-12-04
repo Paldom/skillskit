@@ -1,7 +1,9 @@
 # Skill Authoring Guide
 
 How to write skills that trigger reliably and actually change agent behavior.
-Distilled from Anthropic's official guidance and community evidence (mid-2026).
+Distilled from Anthropic's official guidance, the Agent Skills specification and
+published measurements (late 2026). Rules here are starting points; what a skill
+actually does is settled by measuring it — see `evals.md`.
 
 **Contents:** [Anatomy](#anatomy) · [Frontmatter](#frontmatter) ·
 [The description](#the-description-is-the-activation-api) ·
@@ -17,6 +19,7 @@ A skill is a **folder**, not a markdown file:
 skills/<name>/
 ├── SKILL.md          # required — frontmatter + instructions, < 500 lines
 ├── evals/evals.json  # required here — trigger/quality cases, written FIRST
+│   └── evidence.jsonl  # what was measured against a real agent, and on which content
 ├── scripts/          # deterministic helpers; code never enters context, only output
 ├── references/       # long docs loaded on demand — link ONE level deep only
 └── assets/           # output templates
@@ -36,8 +39,11 @@ Useful optional fields: `argument-hint` (slash-command placeholder),
 `user-invocable: false` (background knowledge, hidden from the `/` menu),
 `allowed-tools` (least privilege; treat as best-effort, not a security boundary),
 `context: fork` + `agent` (run isolated in a subagent), `model` / `effort` (route
-mechanical skills cheaper). Keep frontmatter under ~20 lines; nest extras under
-`metadata:`. Reference bundled scripts/files via `${CLAUDE_SKILL_DIR}` (e.g.
+mechanical skills cheaper), `compatibility` (the spec's field for environment
+requirements, ≤ 500 chars). Keep frontmatter under ~20 lines; nest extras under
+`metadata:`. Portability is uneven: an unquoted `: ` in a value is rejected by one
+runtime and silently dropped by another, and `allowed-tools` is honoured by few —
+which is why the validator enforces a strict subset rather than "valid YAML". Reference bundled scripts/files via `${CLAUDE_SKILL_DIR}` (e.g.
 `python3 "${CLAUDE_SKILL_DIR}/scripts/check.py"`) so paths resolve regardless of
 the working directory or install location; `${CLAUDE_PROJECT_DIR}` for repo files.
 
@@ -78,9 +84,13 @@ Rules of thumb (community-measured, directional):
 - 3–5 intent-verb synonyms (write/draft/create/generate) and the concrete **output
   type** — the single highest-leverage word against false positives.
 - Quote terse real phrasings users actually type: "fix the build", "tests failing".
-- Be assertive — Claude under-triggers by default ("Use whenever the user mentions
-  X, even if they do not explicitly ask for Y"). Avoid superlatives and the word
-  "explicitly" (interpreted inconsistently).
+- **How pushy?** The guidance conflicts: Anthropic's own advice is to lean pushy
+  because models under-trigger; others find pushy descriptions turn greedy and
+  fire on tasks the skill cannot do. Do not pick a side — measure missed and false
+  triggers separately (`evals.md`), fix what the numbers show, and stop after one
+  good rewrite: further rounds have measured inside the noise.
+- State *when to use it*, never *how it works*. A description that summarizes the
+  steps gets followed as if it were the skill, and the body is skipped.
 - Add a negative trigger (`Not for …`) with 2–3 short noun phrases when a sibling
   skill shares keywords. Needing more than ~5 exclusions means the scope is too
   broad — split the skill.
@@ -130,6 +140,10 @@ keep **under 500 lines**; (3) `references/` read only when the body directs, and
 `scripts/` executed via Bash so their source never enters context. Link references
 **one level deep only** — reference-to-reference chains get partially read. Give any
 reference over 100 lines a table of contents so a partial read reveals its scope.
+**Name every bundled file in the body, and say when to open it**: agents do not
+prefetch, and in one test a linked reference was read in 16 of 16 runs while an
+unmentioned one was read in 0 of 4. `make check` errors on a named file that is
+missing and warns on a shipped one nothing names.
 After context compaction each skill gets at most ~5k tokens re-attached — oversized
 bodies get truncated mid-instruction.
 
@@ -153,7 +167,9 @@ downloaded dependency; a skill that runs `uvx`/`npx` unpinned is a supply-chain 
    Make descriptions disjoint or add a router skill; `pdf-extract` + `pdf-create`,
    never `pdf` + `pdf-tools`.
 6. Model upgrades shift trigger behavior — re-run trigger evals after each release.
-7. Headless mode (`claude -p`) does not auto-trigger skills; document `/name` usage.
+7. Headless behaviour changes between harness versions: older Claude Code did not
+   auto-trigger skills under `claude -p`, current versions do. Never assume either —
+   the live harness proves its detector on a known load before every batch.
 8. An `allowed-tools` empty list means deny-all; a missing field inherits everything.
 
 ## Anti-patterns
@@ -163,6 +179,11 @@ downloaded dependency; a skill that runs `uvx`/`npx` unpinned is a supply-chain 
   one, measurably.
 - Restating defaults the model already follows — zero delta, pure context tax.
 - LLM-generated context files shipped unreviewed — measured to *hurt* success.
+- A skill written in one pass and never run against an agent — as a class these
+  scored below having no skill at all. Measure it against a no-skill baseline.
+- "Improving" a working skill with no failing case to aim at — unguided rewrites
+  drift toward what the model would have written anyway and drop the expert
+  detail that was the point. Reproduce the failure first (`evals.md`).
 - More than ~10 skills installed without a pruning audit — the shared description
   budget silently drops the rest.
 

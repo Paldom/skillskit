@@ -7,6 +7,221 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+The kit now measures what it produces. Until this change every check was static
+or lexical — nothing ever ran a skill. The 2026 evidence says that is where
+generated skills go wrong: one-pass skills scored below having no skill, routing
+fails first, and skills rewritten without feedback get worse. The design and then
+the code were each reviewed by five models (Claude Fable 5.2, Claude Opus 5.5,
+GPT-6.2 Astra, GLM-5.3, Grok 4.7). The code review returned "not yet" from every
+reviewer that finished, with overlapping defects that would have produced wrong
+verdicts; the harness was rewritten against them, and each is now pinned by a
+self-check.
+
+### Added
+- **A skills project gets a brain, set up by brainkit.** `create-skill-repo`
+  creates the repository exactly as before — same folder, same
+  `.local/PROMPT.md` goal prompt — and then, with brainkit 0.6 or later, runs
+  `brainkit setup <name> --repo <repository>`: a private workspace beside the
+  code (`~/brains/<name>`), the repository linked to it, a drop folder, the
+  timer. The scaffolder adds what brainkit cannot know: the repository is the
+  workspace's target `skills` (audience and visibility `public`, plan mode,
+  `make check` as its delivery gate, a morning `update` job), a guide for
+  brainkit's update agent, and `.local/BRAIN.md` in the repository — gitignored,
+  with this machine's exact brain commands, which the goal prompt reads.
+  Research goes into the brain (`brainkit ingest`, `researchkit … --brain`, the
+  drop folder) instead of the repository's `.local/`. Without brainkit, or with
+  `--no-brain`, nothing changes.
+  - The brain step runs last and never costs the repository: whatever goes
+    wrong in it — brainkit refusing, a profile brainkit rejects (it is put
+    back), a crash — the repository is kept and `attach_brain.py` finishes it
+    later. The same script gives an existing skills repository a brain. It is
+    safe to repeat, and it refuses a workspace that is another project's
+    *before* brainkit maps the repository into it: a folder name is not an
+    identity, so an existing workspace — registered under the name, or the
+    folder `--brain-dir` points at — is used only if the repository is already
+    linked to it or the owner names it, and never if it sits inside a code
+    checkout or its `skills` target is another repository. A repository that
+    does not ignore `.local/*` gets no brain: the note that names it would be
+    committed.
+  - The scripts ask brainkit what a workspace's settings are
+    (`brainkit config`: the profile merged with the machine's overrides, as
+    JSON) instead of reading its TOML. They run on Python 3.10, which has no
+    TOML reader, and every pattern-based reading missed a spelling brainkit
+    accepts. The profile is edited in one step (temp file, then replace) and
+    put back byte for byte if brainkit rejects the addition.
+  - `open_research.py`: brainkit labels everything new `restricted`, research
+    included, and whatever writes a public repository reads as the public. The
+    owner lists a workspace's runs and opens the named ones — their domain,
+    topic and report notes become public; the archived pages stay labelled
+    private, so a passage copied from one is still caught. Until then a build
+    session and brainkit's own updates see nothing. There is no "all", and a
+    build session never runs it.
+  - Nothing committed tells a session how to query the brain. The only read
+    commands are in the gitignored `.local/BRAIN.md`, all under
+    `--max-sensitivity public`; the goal prompt stops and asks the owner when
+    the brain has nothing open, instead of going on from the web alone.
+  - In a workspace the scaffolder creates, `[sessions] records` is turned off,
+    and the hand-off says so. Reproduced against brainkit 0.6.0: a finished
+    session is filed as a private record that quotes the files it read and
+    wrote, and `brainkit targets skills --check` then reports the repository's
+    own text as a quotation of a private note. An existing workspace's policy
+    is reported, not rewritten.
+  - Verified against brainkit 0.6.0 in isolated trials (temp config, no timer).
+    On the final code: scaffold with `setup`, the profile accepted, session
+    records off and the morning job on; a real research run ingested (1 topic,
+    9 report and 998 source notes, all restricted) with the public reader
+    finding nothing and the target "up to date"; the run opened (10 notes,
+    13 s), the target then "10 to absorb", all 998 sources still restricted; a
+    second attach that changed nothing; a same-named second repository and a
+    `--brain-dir` aimed at the folder that holds workspaces, both refused
+    before anything was mapped. That trial also caught what the stand-in could
+    not: brainkit calls its defaults `built-in`, and the first version of the
+    job check never added the morning job. On earlier versions: a boosted run
+    listed with its sub-runs; a plan-mode update whose agent followed the
+    guide, declined off-topic research and filed research requests; the
+    pre-push check passing on a fresh scaffold.
+  - Reviewed twice by the model panel. Design: GPT-6.2 Astra, Claude Fable 5.2,
+    Claude Opus 5.5, Grok 4.7 — all kept the layout, three of four said to keep
+    brainkit's private-by-default intake, and the owner's opening step with a
+    public ceiling on the build session is what shipped. Code, two rounds: the
+    same four returned "not yet" or "ship after fixing" on the first version,
+    with overlapping findings (a crash deleting the repository, an uncapped
+    brain command in the committed `AGENTS.md`, attach adopting another
+    project's workspace, an unvalidated profile edit, the session-record
+    conflict). On the fixed version they confirmed those and found what the
+    fixes left: hand-read TOML that missed other targets and a profile-only
+    repository mapping, a Git-backed workspace refused as "inside a checkout",
+    `--brain-dir` skipping the ownership check, mirror and new-workspace
+    detection that depended on `setup`'s wording, the session-record switch
+    lost when a failed step was retried, and a workspace readme stating as
+    fact what holds only for a workspace the scaffolder made. Each is fixed
+    and pinned by a self-check; the third version was not sent round again.
+    Antigravity was out of quota and GLM-5.3 (via pi) returned nothing.
+- `skill-from-research` reads researchkit's pack contract v2: it refuses a run
+  that never finished, was never sealed, or whose archived sources or claims
+  changed after sealing; lists every cited claim with its source and
+  `researchkit verify` label (`pack_inventory.py --claims`); surfaces the
+  published skills a run found on the topic as prior art; and accepts a
+  brainkit workspace as the pack (it reads the runs under `raw/research/`, and
+  refuses a workspace that holds none — its notes are private context, not a
+  pack).
+- `scripts/test_scaffold.py` and `scripts/test_pack_inventory.py` — offline
+  self-checks for the scaffolder, the brain step and the research opener
+  (against a stand-in brainkit) and for the pack contract.
+- `scripts/live_evals.py` (root + template) — runs skills against a real agent and
+  records the result against the exact content tested.
+  - `route` — is the skill loaded when it should be, and left alone on near-misses.
+    Counts only the harness's own load event; runs in a catalog that is controlled
+    (project settings only, so a machine's personal skills stay out) and recorded;
+    denies every tool that could find the skill by exploring; reports missed and
+    false triggers apart; never counts a broken run as a non-trigger; proves its
+    detector on a known load and a known miss before each batch.
+  - `holdout` — a sealed routing set written by a separate session and stored
+    outside the repo; only its totals are ever shown. Routing is judged on it.
+  - `lift` — a no-skill arm against a forced-load arm in fresh workspaces, graded
+    by deterministic checks on the final answer only, with the verdict (`HELPS`,
+    `HURTS`, `NO_MEASURED_EFFECT`) taken from the whole confidence interval. No
+    run is dropped to flatter the skill: a forced run that never loaded is a
+    failure, a baseline run that reached the skill is a pass. A case the skill
+    could answer by copying its own text earns no credit.
+  - `compare` — the gate for editing an existing skill: committed version against
+    the working tree, interleaved in one environment. A description edit is
+    judged on routing and a body edit on forced-load outcome, each credited only
+    in the layer it can move. Accepts only one kind of edit that fixes a
+    reproduced failure beyond chance and regresses nothing; an eval case whose
+    checks were loosened counts as removed. It never commits.
+  - `status` / `make release-check` — evidence goes stale when the skill, its
+    cases, or a sibling's description change, and expires after 30 days. A pass
+    made with lowered thresholds, on an uncontrolled runner, on a worn-out
+    holdout, or by rerunning after a fail does not count. `publish-repo` asks
+    for it.
+  - `--agent acpx:<agent>` — forced-lift on other model families (Codex, GLM,
+    Grok, …) through acpx, with its limits stated in the record.
+- `evolve-skill` — improves an existing skill from a reproduced failure behind
+  that gate: record the failure as a case, one small edit, `compare`, a person
+  merges. Carries its own copy of the harness, so it works in repos this kit did
+  not scaffold.
+- Quality cases take `checks` (deterministic: answer text, files, a command) and
+  `files` (workspace seed). `make check` validates them.
+- `scripts/test_live_evals.py` (root + template) — pins every rule that turns runs
+  into a verdict; no agent call.
+
+### Changed
+- `validate_skills.py` (root + template): a `references/…` or
+  `${CLAUDE_SKILL_DIR}/…` path the body names must exist (error); a bundled script
+  or reference nothing names is flagged, since agents do not prefetch (warning);
+  so are a `should_trigger` prompt quoted word for word in its own skill, a
+  quality case that only checks for text the skill prints, and a skill with no
+  gradable case. Accepts the spec's `compatibility` field. Measured on 27
+  generated repos before shipping: 7 real findings, no new error.
+- `docs/evals.md` rewritten around three layers — static, routing, outcome — and
+  is now the single eval reference: the `references/evals.md` copies in
+  `add-skill`, `skill-from-research` and `evolve-skill` are synced from it.
+- `docs/skill-authoring.md`: name every bundled file in the body; measure instead
+  of choosing between "pushy" and "precise" descriptions; one rewrite, then stop.
+- `add-skill` (root + bundled): quality cases carry `checks`; the Measure step
+  runs the harness instead of delegating to an external skill; improving an
+  existing skill goes through `compare`. Two of its quality cases were rewritten
+  to describe the new workflow.
+- `skill-from-research`: measures each distilled skill and drops or fixes one that
+  hurts; one eval prompt that was quoted in its own description was reworded.
+- `publish-repo` (root + bundled): pre-flight includes the evidence gate; shipping
+  an unmeasured skill is an explicit owner decision.
+- The seeded goal prompt asks for measurement instead of a reasoned self-test.
+- The security self-check no longer spells its attack phrases out
+  (`scripts/test_validate_skills.py`, root + template): a file containing one
+  verbatim is flagged by leak checks, brainkit's included, and it ships in
+  every scaffolded repo.
+
+### Fixed
+- The docs said headless Claude Code never auto-triggers skills. It does (verified
+  on 2.1.322), which is what makes a real routing eval possible.
+
+### Known limits
+- The brain step needs brainkit 0.6.0 or later (`brainkit setup`). With an older
+  one, or none, the scaffolder says so and creates the repository alone.
+- brainkit's update agent cannot run the live evals: an update it delivers has
+  passed `make check` only, and is measured by the owner before it is merged.
+- The public ceiling on a build session is an instruction (the flag in
+  `.local/BRAIN.md`), not a mechanism: brainkit's environment-level ceiling
+  also blocks its own hooks and `targets --check`, so it cannot be set for a
+  whole session. Any other brainkit tool wired into the repository (an MCP
+  server, a session-start hook) reads without it.
+- `pack_inventory.py` inventories a boosted run's sub-runs along with it; the
+  rule that a build session reads into a sub-run only when that sub-run is
+  open is in `.local/BRAIN.md`, not in the tool.
+- Opening a run makes its synthesis readable to whatever writes the repository;
+  that text is model-written from web pages, and brainkit's pre-push check no
+  longer flags quotations from it. A build session may also read an opened
+  run's archived pages to verify a claim: they are copies of public web pages,
+  and their private label is a copy detector, not an access boundary.
+- `brainkit targets skills --check` reads only what is not yet pushed. It
+  cannot vouch for history already on a private remote when the repository is
+  later made public; `publish-repo` says so and relies on its manual review.
+- There is no sandbox: agent runs, and with `--allow-exec` their shell, use the
+  maintainer's permissions. Seed files and graded paths are restricted to plain
+  task files so a case cannot configure the harness, but the eval file is still
+  code you run.
+- `evidence.jsonl` is a plain file reviewed in the diff, not a tamper-proof record.
+- Routing evidence exists only for Claude Code: other harnesses expose no load
+  event, and on one of them the no-skill baseline recovered the answer from the
+  agent's own session history.
+- Evidence at release (`python3 scripts/live_evals.py status`): routing passes on
+  a sealed holdout for `create-skill-repo`, `skill-from-research`, `upgrade-repo`
+  and `evolve-skill`. `add-skill` fails it — loaded on 8 of 9 prompts it should
+  be, and on 1 of 8 it should not — and ships with its description unchanged: a
+  fix goes through `compare`, which needs this release as its baseline. Outcome
+  is measured for `evolve-skill` (helps) and `add-skill` (helps against no skill
+  at all; no measured effect against the repository without it).
+  `create-skill-repo` and `publish-repo` act on GitHub and are not run headless,
+  and `skill-from-research` and `upgrade-repo` have no outcome case that runs
+  unattended yet: their outcome is unmeasured. `make release-check` reports all
+  of this as open; releasing with it open was the owner's decision.
+- Deferred: consuming researchkit's `claims.jsonl` and the v2 pack manifest in
+  `skill-from-research`.
+
 ## [0.2.2] - 2026-08-31
 
 ### Changed
@@ -175,6 +390,7 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.3.0]: https://github.com/Paldom/skillskit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/Paldom/skillskit/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Paldom/skillskit/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Paldom/skillskit/releases/tag/v0.2.0
