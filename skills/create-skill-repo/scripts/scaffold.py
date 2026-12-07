@@ -77,6 +77,10 @@ SESSION_RECORDS_OFF = (
 )
 RULES_SECTION = "RULES.project.md"  # appended to the workspace's RULES.md
 REPO_NOTE = "BRAIN.repo.md"  # written to <repo>/.local/BRAIN.md (private, machine-local)
+# The goal prompt says where its sources are in one line. A project with a brain
+# gets this one instead: it names the brain and says to ask it first.
+PROMPT_BRAIN = "PROMPT.brain.md"
+SOURCES_LINE = "Sources: "  # how that line starts in the template's goal prompt
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
 # The generated README carries a "Built with skillskit" footer between these
 # markers. --no-attribution removes it: attribution is a courtesy the owner of the
@@ -201,6 +205,42 @@ def put(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
+def brain_line(brain_root: Path) -> tuple[str, str, str]:
+    """(what the goal prompt says about a brain at `brain_root`, and that line's fixed start and end)."""
+    asset = bundled_workspace(Path(__file__).resolve()) / PROMPT_BRAIN
+    start, _, end = asset.read_text(encoding="utf-8").strip().partition("{{BRAIN_ROOT}}")
+    return f"{start}{brain_root}{end}", start, end
+
+
+def prompt_with_brain(
+    prompt: str, brain_root: Path, template: Path | None = None
+) -> tuple[str, str]:
+    """(the goal prompt naming the brain, "") - or (the prompt as it was, why not).
+
+    One whole line is replaced, never part of one: the sources line the template
+    seeds, or a brain line this script wrote before (for another folder, then).
+    A line its owner reworded is theirs and is left alone, as is an idea that
+    merely quotes one of them.
+    """
+    line, start, end = brain_line(brain_root)
+    seeded = (template or bundled_template(Path(__file__).resolve())) / ".local" / "PROMPT.md"
+    plain = ""
+    if seeded.is_file():
+        stock = seeded.read_text(encoding="utf-8").splitlines()
+        plain = next((ln for ln in stock if ln.startswith(SOURCES_LINE)), "")
+    lines = prompt.split("\n")
+    for at, have in enumerate(lines):
+        if have == line:
+            return prompt, ""
+        if (plain and have == plain) or (have.startswith(start) and have.endswith(end)):
+            lines[at] = line
+            return "\n".join(lines), ""
+    return (
+        prompt,
+        "it has no sources line as the scaffold writes it (reworded, or from an older skillskit)",
+    )
+
+
 def claim_problem(bk: list[str], repo: Path, name: str, where: Path, named_by_owner: bool) -> str:
     """Why the workspace at `where` may not become this repository's brain ("" if it may).
 
@@ -263,6 +303,7 @@ def setup_brain(
     brain_dir: Path | None = None,
     no_timer: bool = False,
     named_by_owner: bool = True,
+    template: Path | None = None,
 ) -> tuple[Path | None, str]:
     """Give the repository a brain. Returns (workspace root, "") or (None, why not).
 
@@ -418,7 +459,12 @@ def setup_brain(
     if not mirror:  # the guide, the readme and the rulebook are the writer's files
         for src in sorted(assets.rglob("*")):
             target = root / src.relative_to(assets)
-            if not src.is_file() or src.name in (*SKIP_FILES, RULES_SECTION, REPO_NOTE):
+            if not src.is_file() or src.name in (
+                *SKIP_FILES,
+                RULES_SECTION,
+                REPO_NOTE,
+                PROMPT_BRAIN,
+            ):
                 continue
             if target.exists() or target.is_symlink():
                 continue  # the workspace is the owner's: never overwrite a file in it
@@ -445,6 +491,32 @@ def setup_brain(
     # a brain step that failed leaves no session chasing a workspace that is not there.
     note.parent.mkdir(exist_ok=True)
     put(note, render((assets / REPO_NOTE).read_text(encoding="utf-8"), tokens).encode("utf-8"))
+    # And the goal prompt says so where it cannot be missed: its sources line names
+    # the brain and says to ask it first. The prompt is the owner's file, so only a
+    # line this scaffold wrote is replaced - never past what a pasted /goal may
+    # hold, never where Git would commit this machine's path, and a prompt that
+    # cannot be read costs a note, not the brain.
+    goal = note.with_name("PROMPT.md")
+    try:
+        if not goal.is_file() or goal.is_symlink():
+            why = "there is no goal prompt"
+        elif run(["git", "check-ignore", "-q", str(goal)], repo).returncode != 0:
+            why = "Git does not ignore it, and the line names a folder on this machine"
+        else:
+            was = goal.read_text(encoding="utf-8")
+            now, why = prompt_with_brain(was, root, template)
+            if not why and len(now) > GOAL_BUDGET:
+                why = f"it would be {len(now)} characters and a /goal holds {GOAL_BUDGET}: shorten its idea"
+            elif not why and now != was:
+                put(goal, now.encode("utf-8"))
+    except (OSError, UnicodeError) as exc:
+        why = f"{type(exc).__name__}: {exc}"
+    if why:
+        print(
+            f"NOTE: {goal} was not changed - {why}. It should say, above `Method:`:\n"
+            f"  {brain_line(root)[0]}",
+            file=sys.stderr,
+        )
     return root, ""
 
 
@@ -706,7 +778,9 @@ def main() -> int:
     # The seeded goal prompt must stay within the /goal budget.
     prompt_tpl = template / ".local" / "PROMPT.md"
     if prompt_tpl.is_file():
-        final_len = len(render(prompt_tpl.read_text(encoding="utf-8"), tokens))
+        seeded = render(prompt_tpl.read_text(encoding="utf-8"), tokens)
+        # With a brain the prompt names it, which takes room: count that version.
+        final_len = len(prompt_with_brain(seeded, brain_root, template)[0] if brain else seeded)
         if final_len > GOAL_BUDGET:
             fail(
                 f"the seeded .local/PROMPT.md would be {final_len} chars (max {GOAL_BUDGET}) - "
@@ -909,7 +983,14 @@ def scaffold_into(
             # The name was free when this run began; a workspace that turned up
             # under it since is not this project's just because of the name.
             brain_root, why_not = setup_brain(
-                bk, dest, name, tokens, args.brain_dir, args.no_timer, named_by_owner=False
+                bk,
+                dest,
+                name,
+                tokens,
+                args.brain_dir,
+                args.no_timer,
+                named_by_owner=False,
+                template=template,
             )
         except Exception as exc:  # broad on purpose: the repository is done and must survive
             brain_root, why_not = None, f"{type(exc).__name__}: {exc}"

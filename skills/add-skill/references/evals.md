@@ -7,7 +7,7 @@ one says nothing about the next.
 | --- | --- | --- | --- |
 | Static | Will every runtime load it, and is anything in it broken? | `make check` | yes |
 | Routing | Does the description get it loaded when it should, and only then? | `scripts/live_evals.py route` | no — needs an agent |
-| Outcome | Once loaded, is the result better than with no skill at all? | `scripts/live_evals.py lift` | no — needs an agent |
+| Outcome | Once loaded, does the same request get a better result than with no skill at all? | `scripts/live_evals.py lift` | no — needs an agent |
 
 Why all three (published results, 2026): skills generated in one pass scored 8–11
 points *below* having no skill, while human-curated ones raised pass rates from 34%
@@ -51,6 +51,13 @@ understood yet — that is a brief problem, not a skill problem.
   sibling skill or to no skill.
 - **3–5 `quality` cases**, each with `expected_behavior` (what a reviewer looks
   for) and **`checks`** (what a machine grades). `files` seeds the workspace.
+- **Write each quality `prompt` as the request you would actually type** —
+  usually one line. Leave out whatever the skill is there to supply: the
+  conventions, the steps, the output format, where the result goes. Both arms of
+  the measurement get the same prompt, so a prompt that spells the brief out
+  hands it to the no-skill arm as well: both pass, and the verdict reads "no
+  effect" for a skill that was never tested. What the brief asks for belongs in
+  `checks`, not in the prompt.
 
 Both trigger counts are waived for **user-invoked** skills
 (`disable-model-invocation: true`): nothing routes them. Their quality cases stay.
@@ -154,6 +161,13 @@ rest of the repo* — which can be nothing when a sibling carries the same ruleb
 `--bare` installs nothing else in either arm: *does it beat no skill at all*.
 A skill can fail the first and pass the second; report both.
 
+The request is the other half of the baseline: both arms get the case's prompt
+word for word. Written as the one line a user would send, `HELPS` covers both
+things a skill can be for (`skill-authoring.md`): a method the agent lacks, and a
+brief the user would otherwise spell out every time. The second is not a lesser
+result — a team that no longer pastes its rules into every request has gained
+something — but only a short prompt can show it.
+
 **No run is ever dropped to flatter the skill.** A run that never finishes is a
 failure in whichever arm it happened. A forced run where the skill did not load is
 a failure of the forced arm. A no-skill run that reached the skill anyway is a
@@ -165,7 +179,7 @@ Fewer than 5 countable runs per arm cannot carry a verdict.
 | --- | --- | --- |
 | `HELPS` | the whole 95% interval of (forced − none) is above zero | ship |
 | `HURTS` | the whole interval is below zero | fix or delete — it makes users worse off |
-| `NO_MEASURED_EFFECT` | the interval spans zero | more trials, sharper checks, or delete: a skill the model does not need is context tax |
+| `NO_MEASURED_EFFECT` | the interval spans zero | read the case prompts first: if they spell out what the skill supplies, it was never tested — add the one-line request as a case. Otherwise more trials, sharper checks, or delete: a skill the model does not need is context tax |
 | `UNMEASURED` | no gradable case | write `checks` |
 
 It also lists bundled files no forced run opened — instructions nobody follows.

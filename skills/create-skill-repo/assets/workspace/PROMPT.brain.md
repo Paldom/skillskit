@@ -1,0 +1,1 @@
+Sources - BRAIN FIRST: this project's private brain is {{BRAIN_ROOT}} (my research and context). Ask it before the web - for the idea, then for each skill - and build on what it holds. Reach it only as `.local/BRAIN.md` says: nothing else in that folder, no relabelling. If it answers nothing at all, STOP and ask me; a gap is yours to research.

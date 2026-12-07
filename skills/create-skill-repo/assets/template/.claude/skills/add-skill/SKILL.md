@@ -21,14 +21,17 @@ treat `$ARGUMENTS` as the skill name or idea to scope in step 1.
 
 - Creating a new skills *repository* → that happens outside this repo.
 - Infrastructure work (hooks, CI, validator, docs) → plain editing, PR-level scrutiny.
-- A "skill" that merely restates what the model already does well → don't build it;
-  a skill must fix a specific observed failure.
+- A "skill" that restates what a one-line request already gets → don't build it.
+  A skill fixes something you observed: the agent getting the task wrong, or
+  getting it right only from a long brief someone has to type out every time.
 
 ## Workflow
 
 1. **Scope, and pick the invocation mode.** State in one sentence what the skill
-   does and the concrete failure it fixes — one you can point at (a transcript, a
-   task the agent got wrong), which becomes quality case #1. If the sentence needs
+   does and the concrete failure it fixes — one you can point at: a task the agent
+   got wrong, or one it gets right only from a long brief the owner keeps
+   retyping (then the skill carries that brief; `docs/skill-authoring.md`). Typed
+   as the one-line request, that task becomes quality case #1. If the sentence needs
    "and", split into multiple skills and do them one at a time. Check `skills/` and the README catalog
    for overlap — near-neighbor descriptions steal each other's triggers; adjust scope
    or plan disjoint wording. Then decide *who invokes it*, because it changes the
@@ -52,7 +55,11 @@ treat `$ARGUMENTS` as the skill name or idea to scope in step 1.
    (near-misses sharing keywords), 3–5 `quality` cases with plain-language
    `expected_behavior` assertions **and deterministic `checks`** on a
    task-specific result — never on a phrase the skill itself prints; add `files`
-   when the task needs input. A case without `checks` cannot be measured. If you
+   when the task needs input. **Write each quality prompt as the one line a user
+   would type**: what the skill supplies (conventions, steps, format, where the
+   result goes) belongs in `checks`, never in the prompt — a prompt that spells
+   it out gives it to the no-skill run too, and the skill measures as "no
+   effect". A case without `checks` cannot be measured. If you
    can't write these, the scope is unclear — go back to step 1. For a **user-invoked** skill both trigger counts are waived —
    no router weighs its description — so write the `quality` cases only.
 4. **Draft SKILL.md.** Frontmatter: `name` == folder name; `description` on a
@@ -79,7 +86,9 @@ treat `$ARGUMENTS` as the skill name or idea to scope in step 1.
    Skip `holdout` and `route` for a user-invoked skill. Act on the verdicts as
    `docs/evals.md` says: a `route FAIL` gets **one** description rewrite from what
    was missed or falsely triggered, then a re-measure; `lift HURTS` means fix the
-   body or delete it; `NO_MEASURED_EFFECT` means more trials, sharper checks, or
+   body or delete it; `NO_MEASURED_EFFECT` means: first check that the case
+   prompts do not spell out what the skill supplies (then it was never tested —
+   add the one-line request as a case); otherwise more trials, sharper checks, or
    the honest conclusion that the model did not need this skill. Results append to
    `skills/<name>/evals/evidence.jsonl` — leave it in the working tree.
 7. **Register.** Add/update the skill's row in the README catalog table, add a

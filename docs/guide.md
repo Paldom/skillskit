@@ -81,8 +81,10 @@ What a good pack contains:
 cd <name> && claude        # then paste .local/PROMPT.md (starts with /goal)
 ```
 
-The session reads `.local/`, finds `BRAIN.md` there, and asks the brain with the
-exact commands that note gives — as the public would. If the brain has nothing
+The prompt names the brain and says to ask it first, right under the
+idea: the session reads `.local/BRAIN.md` and asks the brain with the exact
+commands that note gives — as the public would — before it goes to the web, for
+the idea and again for every skill. If the brain has nothing
 open for the repository, it stops and asks you instead of going on from the web
 alone: open a run (step 2) and start again. For one pack,
 `/skill-from-research <pack>`: the pack is inventoried and held to researchkit's

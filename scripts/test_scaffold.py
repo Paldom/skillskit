@@ -193,7 +193,8 @@ def test_without_a_brain_the_flow_is_the_old_one() -> None:
         assert done.stdout.strip().endswith(f"SCAFFOLD OK: {bench.repo}")
         prompt = (bench.repo / ".local" / "PROMPT.md").read_text(encoding="utf-8")
         assert prompt.startswith("/goal ") and "offset pagination" in prompt
-        assert "Read ALL of `.local/` recursively" in prompt and "--workspace" not in prompt
+        assert "Sources: read ALL of `.local/` recursively" in prompt
+        assert "BRAIN FIRST" not in prompt and "--workspace" not in prompt
         assert not (bench.repo / ".local" / "BRAIN.md").exists()
         assert "live_evals.py" in prompt, "measuring the skills is part of the goal"
         assert (bench.repo / "scripts" / "live_evals.py").is_file() and (
@@ -215,9 +216,20 @@ def test_with_brainkit_the_repo_is_unchanged_and_the_brain_sits_beside_it() -> N
         assert (bench.repo / "skills").is_dir() and (bench.repo / ".git").is_dir()
         prompt = (bench.repo / ".local" / "PROMPT.md").read_text(encoding="utf-8")
         assert prompt.startswith("/goal ") and "live_evals.py" in prompt and len(prompt) <= 4000
-        assert "BRAIN.md" in prompt and "--workspace" not in prompt, (
-            "the prompt itself is unchanged"
-        )
+        # The prompt names the brain where it cannot be missed, and leaves the
+        # commands to the note (they are this machine's, and long).
+        said = f"Sources - BRAIN FIRST: this project's private brain is {bench.brain} ("
+        assert said in prompt and "Reach it only as `.local/BRAIN.md` says" in prompt
+        assert "for the idea, then for each skill" in prompt, "asked per skill, not once"
+        assert "4. Per skill: sources first, then eval-first" in prompt, "and the method says so"
+        # A skill that spares the owner a long prompt counts, and only a short
+        # test request can show it: both are said where the skills are decided.
+        assert "or the same result from a one-line request" in prompt
+        assert "prompts as short as I would type" in prompt
+        # "Primary" stays the word for public primary sources (step 2), and one
+        # unanswered question is a gap to research, not a reason to stop.
+        assert "PRIMARY" not in prompt and "nothing at all, STOP" in prompt
+        assert "Sources: " not in prompt and "--workspace" not in prompt
         # The brain announces itself in the private area the prompt already reads.
         note = (bench.repo / ".local" / "BRAIN.md").read_text(encoding="utf-8")
         assert "brainkit.py --workspace demo-skills --max-sensitivity public context" in note
@@ -315,6 +327,8 @@ def test_a_failed_brain_step_never_costs_the_repository_and_can_be_finished() ->
         assert done.stdout.strip().endswith(f"SCAFFOLD OK: {bench.repo}")
         # Nothing in the repository may point a session at a brain that was never finished.
         assert not (bench.repo / ".local" / "BRAIN.md").exists()
+        goal = bench.repo / ".local" / "PROMPT.md"
+        assert "BRAIN FIRST" not in goal.read_text(encoding="utf-8")
         # Later, the same step again - and again: nothing is written twice.
         marker.unlink()
         for _ in range(2):
@@ -326,6 +340,9 @@ def test_a_failed_brain_step_never_costs_the_repository_and_can_be_finished() ->
         assert profile.count("[jobs.update]") == 1
         assert (bench.brain / "RULES.md").read_text(encoding="utf-8").count("This project") == 1
         assert (bench.repo / ".local" / "BRAIN.md").is_file()
+        assert goal.read_text(encoding="utf-8").count("BRAIN FIRST") == 1, (
+            "said once, by the attach"
+        )
     finally:
         bench.close()
     bench = Bench()
@@ -455,6 +472,56 @@ def test_a_folder_given_with_brain_dir_is_checked_like_a_registered_one() -> Non
         bench.close()
 
 
+def test_the_goal_prompt_is_the_owners_and_never_outgrows_a_goal() -> None:
+    bench = Bench()
+    try:
+        # An idea that fits the prompt, but not once the prompt also names the brain:
+        # refused before anything is created, and fine without a brain.
+        argv = [sys.executable, str(SCAFFOLD), "demo-skills", "--dest", str(bench.tmp / "code")]
+        argv += [*COMMON[:-1], "x" * 520, "--brain-dir", str(bench.brain)]
+        tight = [*argv, "--brainkit", f"{sys.executable} {bench.fake}"]
+        done = subprocess.run(tight, capture_output=True, text=True, check=False)
+        assert done.returncode == 1 and "shorten --idea" in done.stderr, done.stderr
+        assert not bench.repo.exists() and "setup demo-skills" not in bench.calls()
+        done = subprocess.run([*argv, "--no-brain"], capture_output=True, text=True, check=False)
+        assert done.returncode == 0, done.stderr
+        # A brain attached to that repository cannot fit its line in either: the
+        # brain is set up all the same, the prompt is left byte for byte, and the
+        # note says why and what the line is.
+        goal = bench.repo / ".local" / "PROMPT.md"
+        seeded = goal.read_bytes()
+        done = bench.attach("--brain-dir", str(bench.brain))
+        assert done.returncode == 0 and "a /goal holds 4000" in done.stderr, done.stderr
+        assert "Sources - BRAIN FIRST: this project's private brain is" in done.stderr
+        assert goal.read_bytes() == seeded and (bench.repo / ".local" / "BRAIN.md").is_file()
+        # The owner rewords the sources line: the prompt is theirs, and stays so.
+        mine = seeded.decode("utf-8").replace("Sources: read ALL", "Sources: skim")
+        goal.write_text(mine.replace("x" * 520, "short idea"), encoding="utf-8")
+        mine = goal.read_text(encoding="utf-8")
+        done = bench.attach("--brain-dir", str(bench.brain))
+        assert done.returncode == 0 and "no sources line as the scaffold writes it" in done.stderr
+        assert goal.read_text(encoding="utf-8") == mine
+    finally:
+        bench.close()
+
+
+def test_a_brain_that_moved_is_named_where_it_is_now() -> None:
+    bench = Bench()
+    try:
+        assert bench.scaffold("--no-timer").returncode == 0
+        goal = bench.repo / ".local" / "PROMPT.md"
+        assert f"private brain is {bench.brain} (" in goal.read_text(encoding="utf-8")
+        # An idea may quote the stock line; only the line itself is ever replaced.
+        other = bench.tmp / "brains" / "second"
+        done = bench.attach("--name", "second", "--brain-dir", str(other))
+        assert done.returncode == 0, done.stderr
+        prompt = goal.read_text(encoding="utf-8")
+        assert f"private brain is {other} (" in prompt and str(bench.brain) not in prompt
+        assert prompt.count("BRAIN FIRST") == 1 and "was not changed" not in done.stderr
+    finally:
+        bench.close()
+
+
 def test_a_repository_that_would_commit_the_note_gets_no_brain() -> None:
     bench = Bench()
     try:
@@ -527,6 +594,10 @@ def test_research_is_opened_run_by_run_and_only_its_synthesis() -> None:
         assert 'sensitivity: "restricted"' in source.read_text(encoding="utf-8")
         again = bench.open_research("run-a")
         assert "0 note(s) now public, 2 already were" in again.stdout
+        # Named together, the sub-run is opened too - and not reported as left behind.
+        both = bench.open_research("run-a", "run-a/sub_01")
+        assert both.returncode == 0 and "left as they were" not in both.stdout, both.stdout
+        assert 'sensitivity: "public"' in child.read_text(encoding="utf-8")
         assert "open           2/2   run-a" in bench.open_research().stdout
     finally:
         bench.close()

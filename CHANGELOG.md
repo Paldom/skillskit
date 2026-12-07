@@ -7,6 +7,63 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Changed
+- A skill that spares its user a long prompt counts as a skill worth building,
+  and it is now measured so that this shows. Three skills built from the 0.3.0
+  scaffold measured "no effect" because their test requests spelled the whole
+  brief out — the conventions, the format, where the result goes — so the
+  no-skill run was handed everything the skill supplies; a sibling skill with
+  one-line requests scored 24/25 against 0/25.
+  - `docs/skill-authoring.md` opens with what earns a skill its place: the
+    one-line request falls short because the agent lacks the method, or
+    because it lacks the owner's brief. Restating what a one-line request
+    already gets stays an anti-pattern.
+  - `docs/evals.md`: a quality case's prompt is the request as it would be
+    typed, with nothing the skill supplies in it; what the brief asks for goes
+    into `checks`. On `NO_MEASURED_EFFECT`, read the case prompts before
+    deleting anything.
+  - The `add-skill` bundled in scaffolded repos says the same in its scope,
+    eval and verdict steps, and the goal prompt says it where the set of
+    skills is decided and where the cases are written. The prompt paid for it
+    with four redundant phrases; an idea now has about 535 characters without
+    a brain and about 340 with one.
+  - Not changed: this repository's own `add-skill` body. In 15 recorded runs it
+    wrote short requests every time, so there is no failing case to put an edit
+    through `compare` with; it reads the two documents above as its rulebook.
+- The seeded goal prompt names the brain. A line right under the idea says
+  where the sources are: `.local/` for a project without a brain; with one, the
+  scaffolder (and `attach_brain.py`) replaces it with a line that gives the
+  brain's folder, says to ask it before the web — for the idea, then for each
+  skill — and to build on what it holds, to reach it only the way
+  `.local/BRAIN.md` says, and to stop only when it answers nothing at all (a
+  gap is researched, not a reason to stop). The per-skill step of the method
+  repeats it. Until now the brain was an "if" inside step 1.
+  - One whole line is replaced, never part of one: the stock sources line, or
+    a brain line written earlier for another folder (a brain that moved). A
+    prompt whose owner reworded the line, one Git would commit, or one that
+    would pass 4,000 characters is left as it is, with a note that says why
+    and gives the line.
+  - The prompt was trimmed elsewhere to pay for it and the budget check counts
+    the longer version (the room an idea has is given in the entry above).
+  - Reviewed by GPT-6.2 Astra, Claude Fable 5.2 and Claude Opus 5.5 (GLM-5.3
+    returned nothing, Antigravity was out of quota). All three found the first
+    wording wanting: "primary source" for the brain collided with "verify
+    against primary sources", the stop rule fired on a single unanswered
+    question, the method never repeated the per-skill query, naming the folder
+    invited reading it directly, and a moved brain left the old path behind.
+    Each is fixed and pinned by a self-check.
+
+### Fixed
+- `open_research.py` no longer reports sub-runs as "left as they were" when the
+  same command opens them.
+
+### Docs
+- The README leads with the big picture and what you get, shows a mocked demo
+  session after the quick start, and keeps the seven-step flow. The demo and
+  the illustration are generated from sources in `docs/demo/` and `assets/`.
+
 ## [0.3.0] - 2026-12-04
 
 The kit now measures what it produces. Until this change every check was static
@@ -390,6 +447,7 @@ self-check.
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.3.1]: https://github.com/Paldom/skillskit/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Paldom/skillskit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/Paldom/skillskit/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Paldom/skillskit/releases/tag/v0.2.1

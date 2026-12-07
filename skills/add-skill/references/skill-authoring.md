@@ -5,11 +5,31 @@ Distilled from Anthropic's official guidance, the Agent Skills specification and
 published measurements (late 2026). Rules here are starting points; what a skill
 actually does is settled by measuring it — see `evals.md`.
 
-**Contents:** [Anatomy](#anatomy) · [Frontmatter](#frontmatter) ·
+**Contents:** [What earns a skill its place](#what-earns-a-skill-its-place) ·
+[Anatomy](#anatomy) · [Frontmatter](#frontmatter) ·
 [The description](#the-description-is-the-activation-api) ·
 [Body structure](#body-structure) · [Progressive disclosure](#progressive-disclosure) ·
 [Scripts vs prose](#scripts-vs-prose) · [Gotchas](#gotchas-silent-failure-modes) ·
 [Anti-patterns](#anti-patterns)
+
+## What earns a skill its place
+
+Type the request the way you would want to type it — one line — and look at what
+comes back. A skill is worth building when that falls short, for either reason:
+
+- **The agent does not know how.** It gets the task wrong, or does it worse than
+  someone who knows the subject. The skill carries the method.
+- **The agent does not know your way.** It gets the task right, but only once you
+  spell everything out: your conventions, the steps, the format, where the
+  result goes. The skill carries that brief, so the one line gets what the long
+  prompt got. The model is no smarter for it; the request is shorter and the
+  rules are applied every time, by everyone. That is a result worth shipping.
+
+It is not worth building when the one-line request already gets the result —
+that is restating defaults (see [Anti-patterns](#anti-patterns)).
+
+The same test decides how the skill is measured: its quality cases are written
+as that one line, never as the brief (`evals.md`).
 
 ## Anatomy
 
@@ -177,7 +197,7 @@ downloaded dependency; a skill that runs `uvx`/`npx` unpinned is a supply-chain 
 - **Persona skills** ("you are a world-class engineer") — prompt sludge; delete.
 - Mega-skills covering a whole domain — 2–3 focused skills beat one comprehensive
   one, measurably.
-- Restating defaults the model already follows — zero delta, pure context tax.
+- Restating what a one-line request already gets — zero delta, pure context tax.
 - LLM-generated context files shipped unreviewed — measured to *hurt* success.
 - A skill written in one pass and never run against an agent — as a class these
   scored below having no skill at all. Measure it against a no-skill baseline.
@@ -188,4 +208,5 @@ downloaded dependency; a skill that runs `uvx`/`npx` unpinned is a supply-chain 
   budget silently drops the rest.
 
 **A good skill is a scar, not a resume**: it encodes the fix for a specific,
-repeatable failure you have actually observed.
+repeatable failure you have actually observed — the agent getting it wrong, or
+the brief you had to type out again to get it right.

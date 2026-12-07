@@ -59,7 +59,8 @@ out of the repository: meetings, documents, sessions, other research.
 cd <the repository> && claude        # then paste .local/PROMPT.md (starts with /goal)
 ```
 
-The session reads `.local/BRAIN.md`, which carries the exact brain commands for
+The prompt names this brain as the source to ask first: before the web, for the
+idea and for each skill. The session reads `.local/BRAIN.md`, which carries the exact brain commands for
 this machine. The goal ends with each skill measured against a real agent.
 When a hand-built round has used what was new:
 `{{BRAINKIT}} --workspace {{REPO_NAME}} targets skills --mark-current`.
