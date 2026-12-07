@@ -7,6 +7,8 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
 ### Changed
 - A skill that spares its user a long prompt counts as a skill worth building,
   and it is now measured so that this shows. Three skills built from the 0.3.0
@@ -56,6 +58,11 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 ### Fixed
 - `open_research.py` no longer reports sub-runs as "left as they were" when the
   same command opens them.
+
+### Docs
+- The README leads with the big picture and what you get, shows a mocked demo
+  session after the quick start, and keeps the seven-step flow. The demo and
+  the illustration are generated from sources in `docs/demo/` and `assets/`.
 
 ## [0.3.0] - 2026-12-04
 
@@ -440,6 +447,7 @@ self-check.
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.3.1]: https://github.com/Paldom/skillskit/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Paldom/skillskit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/Paldom/skillskit/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Paldom/skillskit/releases/tag/v0.2.1
