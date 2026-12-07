@@ -4,30 +4,34 @@
 
 # skillskit
 
+**Turn research into agent skills that are measured before they ship: evals
+first, one gate, installable in 70+ agents through skills.sh.**
+
 [![CI](https://github.com/Paldom/skillskit/actions/workflows/ci.yml/badge.svg)](https://github.com/Paldom/skillskit/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![skills.sh](https://skills.sh/b/Paldom/skillskit)](https://skills.sh/Paldom/skillskit)
 
-From context to installable agent skills: research packs in, validated
-skills.sh-ready skills out — scaffolding, eval-first authoring, validation, and
-deployment included.
+<p align="center">
+  <img src="assets/how-it-works.png" alt="A research pack becomes a measured, installable skill: claims are verified, trigger evals are written before the skill body, each skill has one purpose, make check gates it, and the repository is published to skills.sh" width="100%">
+</p>
 
-```mermaid
-flowchart LR
-    T(["💡 any topic"]) --> RK["🔍 <b>researchkit</b><br/>12 AI search providers in parallel:<br/>one cited report + archived sources"]
-    RK -- "one-shot:<br/>teach every agent" --> SK["⚡ <b>skillskit</b><br/>research pack in, validated skill out —<br/>installable in 70+ agents via skills.sh"]
-    RK -- "compounding:<br/>grow a memory" --> BK["🧠 <b>brainkit</b><br/>portable hybrid brain (OKF wiki + retrieval ladder),<br/>cited answers for agents and harnesses"]
-    classDef here stroke:#f97316,stroke-width:3px;
-    class SK here
-```
+skillskit is for people who write Agent Skills and want proof that a skill is
+loaded when it should be and beats having no skill. It gives you six skills:
+they scaffold the repository, write trigger evals before the skill body,
+validate every `SKILL.md`, and publish deliberately.
 
-**The one-shot path.** [researchkit](https://github.com/Paldom/researchkit) does the digging; skillskit turns the pack into a skill you install once and reuse in every agent. Prefer compounding memory over a packaged skill? Grow a brain with [brainkit](https://github.com/Paldom/brainkit).
+## What you get
 
-```
-research pack ──▶ /skill-from-research ──▶ validated skills ──▶ /publish-repo ──▶ skills.sh
-                        │
-                        └─▶ /create-skill-repo (when a new repo is needed)
-```
+- 🎯 **Skills that load when they should.** Trigger evals are written before
+  the skill body, and routing is scored on every `make check`.
+- 📈 **Proof a skill beats no skill.** `make live` runs each skill against a
+  real agent and records the result against the exact content tested.
+- 🔎 **Claims you can trace.** A research pack is verified claim by claim
+  against its archived sources before anything becomes a skill.
+- 🚦 **One gate, everywhere.** The same `make check` runs in hooks, locally and
+  in CI: validator, lint, routing evals, self-tests.
+- 📦 **Installable in 70+ agents.** Published deliberately to skills.sh with
+  `/publish-repo`; nothing is committed or pushed for you.
 
 ## Quick start
 
@@ -59,6 +63,12 @@ Working inside this checkout? Codex and other Agent-Skills-standard agents
 discover the same six skills via the repo's `.agents/skills/` — no install
 needed.
 
+## Demo
+
+![A Claude Code session: the user asks to turn a research pack into a skill, the skill-from-research skill loads, make check reports rank-1 accuracy 33 of 36 and zero errors, and the work stays uncommitted for review](docs/demo/demo.gif)
+
+<sub>Illustrative session, compiled from <a href="docs/demo/demo.json">docs/demo/demo.json</a>: nothing was executed; the output lines are this repository's real <code>make check</code> output, shortened.</sub>
+
 ## Skills
 
 | Skill | Description |
@@ -69,6 +79,12 @@ needed.
 | [publish-repo](skills/publish-repo/) | Publishes a skills repository to skills.sh deliberately — pre-flight gates, visibility flip, protections, a versioned `gh skill` release, and consumer-style verification. |
 | [evolve-skill](skills/evolve-skill/) | Improves an existing skill from a reproduced failure — one small edit, measured against the committed version side by side, accepted or rejected by a gate that never commits. |
 | [upgrade-repo](skills/upgrade-repo/) | Carries later skillskit improvements back into a repo scaffolded by an older version — refreshes the validator, eval runner, hooks and docs, and reports the customized files to merge by hand. |
+
+## How it works
+
+Evals come before the skill body, so a skill is written to pass a test that
+already exists. `make check` is the one gate (validator, lint, routing evals,
+self-tests); hooks and CI run the same gate. Nothing is committed for you.
 
 ## The flow
 
@@ -101,6 +117,43 @@ needed.
    the committed version.
 
 Full walkthrough: [docs/guide.md](docs/guide.md).
+
+## Works with researchkit and brainkit
+
+```mermaid
+flowchart LR
+    T(["💡 any topic"]) --> RK["🔍 <b>researchkit</b><br/>12 AI search providers in parallel:<br/>one cited report + archived sources"]
+    RK -- "one-shot:<br/>teach every agent" --> SK["⚡ <b>skillskit</b><br/>research pack in, validated skill out —<br/>installable in 70+ agents via skills.sh"]
+    RK -- "compounding:<br/>grow a memory" --> BK["🧠 <b>brainkit</b><br/>portable hybrid brain (OKF wiki + retrieval ladder),<br/>cited answers for agents and harnesses"]
+    classDef here stroke:#f97316,stroke-width:3px;
+    class SK here
+```
+
+Three tools, each useful alone:
+[researchkit](https://github.com/Paldom/researchkit) digs (many AI search
+providers in parallel, one cited report), [brainkit](https://github.com/Paldom/brainkit)
+remembers (a private, cited brain that keeps the repository current), and
+**skillskit** packages what you learned as skills.
+
+**The one-shot path.** [researchkit](https://github.com/Paldom/researchkit) does the digging; skillskit turns the pack into a skill you install once and reuse in every agent. Prefer compounding memory over a packaged skill? Grow a brain with [brainkit](https://github.com/Paldom/brainkit).
+
+```
+research pack ──▶ /skill-from-research ──▶ validated skills ──▶ /publish-repo ──▶ skills.sh
+                        │
+                        └─▶ /create-skill-repo (when a new repo is needed)
+```
+
+## Limits
+
+- **`make check` proves shape and routing, not quality.** Routing evals score
+  prompts against descriptions; only `make live` runs a real agent.
+- **`make live` needs a logged-in `claude` CLI and spends quota**, so it never
+  runs in CI. `make release-check` refuses a release without current, passing
+  live evidence.
+- **Publishing is yours to start.** `/publish-repo` and `/evolve-skill` run only
+  when you type them.
+- **Without a research pack, use a different skill:** `/add-skill` authors from
+  an idea; `/skill-from-research` needs a pack.
 
 ## Repository structure
 

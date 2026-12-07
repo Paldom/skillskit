@@ -1,0 +1,12 @@
+{
+  "title": "skillskit: a research pack becomes a validated skill",
+  "cols": 72,
+  "rows": 17,
+  "steps": [
+    {"claude": "~/acme-skills"},
+    {"prompt": "turn this research pack into a **skill**", "mark": "ask"},
+    {"tool": "Skill(skill-from-research)", "out": ["Loaded skill"]},
+    {"tool": "Bash(make check)", "out": ["rank-1 accuracy: 33/36 (91.7%) of should_trigger prompts", "**OK: 0 error(s), 0 warning(s)**"], "secs": 1.2, "mark": "check"},
+    {"say": "Everything stays **uncommitted** in your working tree: you review, commit, and push.", "mark": "answer"}
+  ]
+}

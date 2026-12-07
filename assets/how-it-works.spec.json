@@ -1,0 +1,22 @@
+{
+  "title": "A research pack becomes a measured, installable skill",
+  "subtitle": "Evals are written before the skill; nothing ships without passing the gate",
+  "direction": "LR",
+  "groups": [
+    {"id": "repo", "title": "Your skills repository", "pill": "Uncommitted until you review"}
+  ],
+  "nodes": [
+    {"id": "pack", "label": "Research pack", "sub": "reports, notes, transcripts", "icon": "folder"},
+    {"id": "evals", "label": "Evals first", "sub": "trigger cases before the body", "icon": "check", "group": "repo", "accent": true},
+    {"id": "skill", "label": "Skill", "sub": "one purpose each", "icon": "document", "group": "repo"},
+    {"id": "check", "label": "make check", "sub": "validator, lint, routing", "icon": "shield", "group": "repo"},
+    {"id": "pub", "label": "skills.sh", "sub": "installs in 70+ agents", "icon": "package"}
+  ],
+  "edges": [
+    {"from": "pack", "to": "evals", "step": 1},
+    {"from": "evals", "to": "skill", "step": 2},
+    {"from": "skill", "to": "check", "step": 3},
+    {"from": "check", "to": "pub", "step": 4}
+  ],
+  "steps": {"1": "Verify claims", "2": "Author", "3": "Gate", "4": "Publish"}
+}
