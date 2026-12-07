@@ -20,9 +20,10 @@ measure them. Left **uncommitted** for the owner.
 **Its brain**, when brainkit 0.6 or later is available: `brainkit setup` makes a
 private workspace *beside* the code (`~/brains/<name>/`, never inside the
 repository), links the repository to it and creates its `drop/` folder. The
-script then declares the repository as the workspace's target `skills` and
-leaves a note in the repository's `.local/`. Research goes into the brain, not
-into the repository; without brainkit it goes in `.local/`, as before.
+script then declares the repository as the workspace's target `skills`, leaves
+a note in the repository's `.local/`, and makes the goal prompt name the brain
+as the source to ask first. Research goes into the brain, not into the
+repository; without brainkit it goes in `.local/`, as before.
 
 If invoked as `/create-skill-repo <args>`, `$ARGUMENTS` is `<repo-name> [idea]`.
 
@@ -139,8 +140,11 @@ chars), no leftover `{{PLACEHOLDER}}`, nothing committed. With a brain:
 a registered workspace at `~/brains/<name>/` whose profile declares
 `[targets.skills]` (this repository; audience and visibility `public`;
 `update = "plan"`; `check = ["make", "check"]`), `[jobs.update]`, and
-`[sessions] records = false`, with `targets/skills.md` and `README.md`; and
-`<name>/.local/BRAIN.md`, gitignored, carrying this machine's brain commands.
+`[sessions] records = false`, with `targets/skills.md` and `README.md`;
+`<name>/.local/BRAIN.md`, gitignored, carrying this machine's brain commands;
+and a `PROMPT.md` whose line under the idea names the brain and says to ask it
+first, for the idea and for each skill (that line costs about 200 characters
+of the idea's room).
 
 ## Gotchas
 

@@ -6,10 +6,11 @@ Usage:
 
 Runs `brainkit setup <name> --repo <repo>` (brainkit 0.6+: a private workspace
 beside the code, the repository linked to it, a drop folder, the timer), then
-declares the repository as the workspace's target `skills` and writes the
+declares the repository as the workspace's target `skills`, writes the
 gitignored `.local/BRAIN.md` that tells sessions in the repository how to ask
-the brain. It is the same step `scaffold.py` takes for a new project, and it is
-safe to repeat: nothing the owner wrote is overwritten (`.local/BRAIN.md` is
+the brain, and makes the goal prompt (`.local/PROMPT.md`, when it still has the
+line the scaffold wrote) name the brain as the source to ask first. It is the
+same step `scaffold.py` takes for a new project, and it is safe to repeat: nothing the owner wrote is overwritten (`.local/BRAIN.md` is
 generated, and regenerated), a profile brainkit rejects is put back, and a
 workspace that is another project's is refused before brainkit touches it.
 

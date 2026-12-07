@@ -111,7 +111,10 @@ def main() -> int:
             why = (done.stderr or done.stdout).strip()
             print(f"ERROR: could not label {slug}: {why}", file=sys.stderr)
         print(f"{run}: {opened} note(s) now public, {len(notes[run]) - len(todo)} already were")
-        nested = sorted(other for other in notes if other.startswith(f"{run}/"))
+        # Sub-runs named in this same command are being opened too: not "left".
+        nested = sorted(
+            other for other in notes if other.startswith(f"{run}/") and other not in args.runs
+        )
         if nested:
             print(f"  its sub-runs are runs of their own, left as they were: {', '.join(nested)}")
     if failed:

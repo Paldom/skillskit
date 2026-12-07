@@ -14,6 +14,73 @@ repos and silently skips every existing one. Add the entry in the same change.
 
 ---
 
+## 2026-12-05 — a skill that spares the long prompt counts, and is measured that way
+
+**Why.** Three skills built in repos scaffolded on 2026-12-04 ended on
+`NO_MEASURED_EFFECT` with both arms passing every run. Their quality prompts
+spelled the brief out ("relative weeks only, no client, people or system names,
+no dates…"; "at most 476 words… end with a source list as file:line…"), so the
+no-skill arm was handed what the skill exists to supply. The comparison was the
+long prompt against the long prompt plus the skill, and the rulebook then said
+to delete a skill "the model does not need". A skill in the same batch whose
+cases were one-line requests measured 24/25 against 0/25. The rulebook now says
+that a skill earns its place when a one-line request falls short — because the
+agent lacks the method, or because it lacks the owner's brief — and that
+quality prompts are written as that one line.
+
+**Managed:** `docs/skill-authoring.md`, `docs/evals.md`,
+`.claude/skills/add-skill/SKILL.md`.
+
+**Manual:**
+
+1. A skill already measured as `NO_MEASURED_EFFECT`: read its quality prompts.
+   Where they state what the skill supplies, add the same tasks as one-line
+   requests (keep the existing cases and their checks), then run
+   `python3 scripts/live_evals.py lift --skill <name>` again. Changed cases are
+   new evidence, not a rerun. Where the prompts were already short, the verdict
+   stands.
+2. `.local/PROMPT.md` is personal and was created once. To carry the change
+   into a prompt seeded before this, add to step 3 "A skill earns its place by
+   a better result, or the same result from a one-line request." and to step 4
+   "prompts as short as I would type" beside the quality cases; the stock
+   prompt made room by dropping "with zero errors" and "use the bundled
+   add-skill skill per skill" from its first line, "(concept, description,
+   body)" from step 5 and "skills-level examples, marked steps" from the last
+   line but one. Keep it within 4000 characters.
+
+---
+
+## 2026-12-04 — the goal prompt names the brain
+
+**Why.** The seeded goal prompt mentioned the brain only inside its first step,
+as "if `.local/` has BRAIN.md, start there". A session can read that as
+optional, and an owner looking at the prompt cannot tell the project has a
+brain at all. The prompt now has one line right under the idea: without a brain
+it says the sources are in `.local/`; once the brain step succeeds the
+scaffolder replaces it with a line that names the brain's folder and says to
+ask it before the web, for the idea and for each skill. The per-skill step of
+the method repeats it.
+
+**Managed:** nothing — `.local/PROMPT.md` is personal and was created once.
+
+**Manual:**
+
+1. A repository with a brain whose prompt was seeded before this: put this line
+   in `.local/PROMPT.md`, above `Method:`, drop the BRAIN.md sentence from
+   step 1, start step 4 with "Per skill: sources first, then eval-first…", and
+   keep the prompt within 4000 characters:
+   `Sources - BRAIN FIRST: this project's private brain is <workspace folder>
+   (my research and context). Ask it before the web - for the idea, then for
+   each skill - and build on what it holds. Reach it only as `.local/BRAIN.md`
+   says: nothing else in that folder, no relabelling. If it answers nothing at
+   all, STOP and ask me; a gap is yours to research.`
+2. A prompt seeded from this version on needs nothing by hand:
+   `attach_brain.py <repo>` writes the line when it gives the repository a
+   brain, rewrites it when the brain has moved, and leaves a prompt alone whose
+   owner reworded its sources line.
+
+---
+
 ## 2026-12-04 — a skills project gets a private brain, set up by brainkit
 
 **Why.** Research used to live in a gitignored `.local/` inside the repository
