@@ -73,6 +73,7 @@ needed.
 
 | Skill | Description |
 | --- | --- |
+| [skillskit](skills/skillskit/) | **Start here.** `/skillskit <idea or repo>` drives the whole flow: it reads where the project stands from the files on disk, runs the next step with the skill that owns it, checks that step's gate, and stops wherever the next move is yours — the commit, opening research, publishing. |
 | [skill-from-research](skills/skill-from-research/) | Turns a research pack (reports, notes, transcripts) into installable skills — inventories the pack and holds a researchkit run to its contract, verifies each cited claim against its archived source, authors each skill eval-first. Reads a brainkit workspace's packs when given one. |
 | [create-skill-repo](skills/create-skill-repo/) | Scaffolds a complete skills project — the GitHub repository (OSS hygiene, CI with a skills.sh consumer job, validator, live-eval harness, hooks, manifests, a goal prompt) and, with brainkit, a private brain beside it that holds the research and keeps the repository current. The scaffold stays uncommitted for your review. |
 | [add-skill](skills/add-skill/) | Authors or improves a single skill in any repository via the eval-first workflow — trigger evals before the body, validated before done, then measured against a real agent: does it get loaded, and does it beat no skill. |
@@ -88,6 +89,10 @@ self-tests); hooks and CI run the same gate. Nothing is committed for you.
 
 ## The flow
 
+One command walks it: `/skillskit <idea>` in an empty folder, or `/skillskit` in
+a skills repository, reads where the project stands and runs the next step —
+and stops wherever the move is yours. The steps, each also usable on its own:
+
 1. **Create** — `/create-skill-repo <name> <idea>`: the skills repository, with
    a `/goal` prompt in its gitignored `.local/`, and — when
    [brainkit](https://github.com/Paldom/brainkit) is available — a private brain
@@ -100,7 +105,10 @@ self-tests); hooks and CI run the same gate. Nothing is committed for you.
 3. **Distill** — paste `.local/PROMPT.md` into a session in the repository, or
    `/skill-from-research <pack>`: the pack is inventoried, held to researchkit's
    contract, and verified claim by claim against its archived sources; each
-   finding becomes an eval-first, single-purpose skill.
+   finding becomes an eval-first, single-purpose skill. Skills that are the
+   steps of one job also get an **entry skill** that runs them in order, so
+   their user has one thing to ask for
+   ([how](docs/skill-authoring.md#one-flow-one-entry-skill)).
 4. **Review** — everything stays uncommitted in your working tree; you review,
    commit, and push.
 5. **Measure** — `make live` runs each skill against a real agent and records the

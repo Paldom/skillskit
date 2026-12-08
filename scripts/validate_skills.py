@@ -1080,8 +1080,107 @@ def discover_and_check(root: Path) -> None:
                 err(child, f"skill folder has no SKILL.md (exact name, case-sensitive){hint}")
     check_manifest(root / ".claude-plugin" / "plugin.json", ("name", "description", "version"))
     check_manifest(root / ".claude-plugin" / "marketplace.json", ("name", "plugins"))
+    check_entry_skills(root, distributed_names)
     check_skills_sh(root, distributed_names)
     check_readme(root, distributed_names)
+
+
+MANUAL_ONLY_RE = re.compile(
+    r"^[\"']?disable-model-invocation[\"']?:\s*[\"']?(true|yes|on)[\"']?\s*(#.*)?$", re.I | re.M
+)
+FORKED_RE = re.compile(r"^[\"']?context[\"']?:\s*[\"']?fork\b", re.I | re.M)
+FRONT_RE = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.S)
+# A workflow line: a numbered step or a table row. Prose may name steps in any order.
+STEP_LINE_RE = re.compile(r"^\s*(?:\d+[.)]\s|\|)", re.M)
+# "Not for one step", "a single stage belongs to ...": the entry skill yields.
+YIELDS_RE = re.compile(r"\b(one|single|individual|lone)\s+(step|stage|phase|part)\b", re.I)
+
+
+def check_entry_skills(root: Path, distributed: list[str]) -> None:
+    """Rules for an entry skill: one that runs sibling skills in order.
+
+    It is declared in its eval file (`"orchestrates": ["step-a", "step-b"]`), so
+    the claim is checkable: the steps exist, another skill can actually call
+    them, and the body names each one. See docs/skill-authoring.md.
+    """
+    heads: dict[str, tuple[str, str]] = {}
+    for name in distributed:
+        text = (root / "skills" / name / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+        front = FRONT_RE.match(text)
+        heads[name] = (front.group(1), text[front.end() :]) if front else ("", text)
+    entries: dict[str, list[str]] = {}
+    for name in distributed:
+        path = root / "skills" / name / "evals" / "evals.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # check_evals has already said so
+        if not isinstance(data, dict) or "orchestrates" not in data:
+            continue
+        steps = data["orchestrates"]
+        if (
+            not isinstance(steps, list)
+            or len(steps) < 2
+            or len(set(map(str, steps))) != len(steps)
+            or not all(isinstance(x, str) and NAME_RE.match(x) for x in steps)
+            or name in steps
+        ):
+            err(path, '"orchestrates" must list two or more other skills of this repo, each once')
+            continue
+        entries[name] = steps
+        front, body = heads[name]
+        for step in steps:
+            if step not in heads:
+                err(path, f'"orchestrates" names {step!r}, which is not a skill under skills/')
+                continue
+            if MANUAL_ONLY_RE.search(heads[step][0]):
+                err(
+                    root / "skills" / step / "SKILL.md",
+                    f"is a step of the entry skill {name!r} but is marked "
+                    "`disable-model-invocation: true` — another skill cannot load a manual-only "
+                    "skill (the harness refuses the call). If it must stay manual, keep the flag: "
+                    'take it out of "orchestrates" and have the entry skill stop there and tell '
+                    "the user what to type",
+                )
+            if f"`{step}`" not in body:
+                err(
+                    root / "skills" / name / "SKILL.md",
+                    f"declares the step `{step}` but the body never names it — each step says "
+                    "which skill runs it, what it leaves behind and what gates the next one",
+                )
+        # Each workflow line belongs to the first declared step it names; a later
+        # mention on that line (the file the next step reads) is prose.
+        ran: list[str] = []
+        for ln in body.splitlines():
+            marks = {ln.find(f"`{step}`"): step for step in steps if f"`{step}`" in ln}
+            if STEP_LINE_RE.match(ln) and marks and marks[min(marks)] not in ran:
+                ran.append(marks[min(marks)])
+        if ran != [step for step in steps if step in ran]:
+            err(
+                root / "skills" / name / "SKILL.md",
+                f'the numbered steps name the skills in another order than "orchestrates" '
+                f"declares ({', '.join(steps)}) — the two are one list: make them agree",
+            )
+        if FORKED_RE.search(front):
+            err(
+                root / "skills" / name / "SKILL.md",
+                "an entry skill cannot set `context: fork`: a forked skill does not see the "
+                "conversation, and its steps would run without the request",
+            )
+        if not MANUAL_ONLY_RE.search(front) and not YIELDS_RE.search(front):
+            warn(
+                root / "skills" / name / "SKILL.md",
+                "an entry skill's description should give single steps away (\"Not for one "
+                "step - use that step's skill\") so it does not take its own steps' requests",
+            )
+    for name, steps in entries.items():
+        for step in steps:
+            if step in entries:
+                err(
+                    root / "skills" / name / "evals" / "evals.json",
+                    f"the step {step!r} is an entry skill itself — one level only: chains of "
+                    "skill calls lose the caller's remaining steps in several harnesses",
+                )
 
 
 def classify_distributed(f: Path, root: Path) -> bool:

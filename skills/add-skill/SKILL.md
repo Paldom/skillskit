@@ -31,7 +31,10 @@ name or idea to scope in step 1.
    does and the concrete failure it fixes — a failure you can point at (a
    transcript, a task the agent got wrong), not one you expect. That failing
    task becomes quality case #1. If the sentence needs "and", split
-   into multiple skills, one at a time. Check the repo's existing skill catalog
+   into multiple skills, one at a time. When the pieces are the steps of one
+   job, each feeding the next, build the steps and then one **entry skill**
+   that runs them in order ("One flow, one entry skill" in
+   `references/skill-authoring.md`); alternatives get no router. Check the repo's existing skill catalog
    for overlap — near-neighbor descriptions steal each other's triggers; plan
    disjoint wording. Then decide *who invokes it*, because it changes the name,
    the description, and the eval set: **model-invoked** (default — the router

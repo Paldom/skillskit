@@ -49,6 +49,10 @@ distributed via the plugin manifest in `.claude-plugin/`.
   entry in `skills/upgrade-repo/references/upgrade-log.md` in the same change** —
   with its Managed files and its Manual steps. Without one the improvement reaches
   newly scaffolded repos and silently skips every repo already generated.
+- Skills that are the steps of one job get an **entry skill** over them
+  (`docs/skill-authoring.md`, "One flow, one entry skill"): declared with
+  `"orchestrates"` in its `evals.json`, steps never manual-only, measured
+  against the steps without it. No router over skills that are alternatives.
 - Every added/changed skill updates the README catalog table, `CHANGELOG.md`, and
   its `skills.sh.json` grouping.
 - Publication to skills.sh happens ONLY via the bundled `/publish-repo` skill

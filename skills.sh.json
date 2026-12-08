@@ -3,6 +3,13 @@
   "notGrouped": "bottom",
   "groupings": [
     {
+      "title": "Start here",
+      "description": "One command for the whole job: it reads where your skills project stands and runs the next step, from an idea to measured skills ready to publish.",
+      "skills": [
+        "skillskit"
+      ]
+    },
+    {
       "title": "Research to skill",
       "description": "Drop in a research pack; get validated, eval-first skills out - every claim verified against primary sources, never pasted.",
       "skills": [

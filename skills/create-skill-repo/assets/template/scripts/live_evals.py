@@ -216,6 +216,53 @@ def evals_digest(skill_dir: Path) -> str:
         return ""
 
 
+def steps_of(skill: Skill, skills: dict[str, Skill]) -> list[Skill]:
+    """The sibling skills an entry skill runs, as its eval file declares them.
+
+    An entry skill (`"orchestrates": ["a", "b"]` in evals.json) does nothing on its
+    own: it is measured together with the skills it drives, and its evidence is
+    about that set.
+    """
+    try:
+        data = json.loads((skill.path / "evals" / "evals.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    named = data.get("orchestrates") if isinstance(data, dict) else None
+    names = [n for n in named if isinstance(n, str)] if isinstance(named, list) else []
+    return [skills[n] for n in dict.fromkeys(names) if n in skills and n != skill.name]
+
+
+def steps_problem(skill: Skill, skills: dict[str, Skill]) -> str:
+    """Why an entry skill's declared steps cannot be measured as declared ("" if they can)."""
+    try:
+        data = json.loads((skill.path / "evals" / "evals.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    named = data.get("orchestrates") if isinstance(data, dict) else None
+    if named is None:
+        return ""
+    if not isinstance(named, list) or not all(isinstance(n, str) for n in named):
+        return '"orchestrates" is not a list of skill names'
+    if len(named) < 2 or len(set(named)) != len(named):
+        return '"orchestrates" must list two or more skills, each once'
+    gone = [n for n in named if n == skill.name or n not in skills or not skills[n].distributed]
+    if gone:
+        return f"it declares steps that are not other skills of this repo: {', '.join(gone)}"
+    nested_ = [n for n in named if steps_of(skills[n], skills)]
+    if nested_:
+        return f"its steps are entry skills themselves (one level only): {', '.join(nested_)}"
+    manual = [n for n in named if skills[n].user_invoked]
+    if manual:
+        return f"it declares manual-only steps, which no skill can load: {', '.join(manual)}"
+    return ""
+
+
+def steps_digest(steps: list[Skill]) -> str:
+    """What an entry skill's outcome depends on besides itself: its steps' content."""
+    rows = [f"{s.name}\0{skill_digest(s.path)}" for s in steps]  # in the declared order
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16] if rows else ""
+
+
 def snapshot(skill: Skill) -> dict:
     """Both digests, taken BEFORE a batch starts.
 
@@ -735,7 +782,9 @@ def tally_routing(name: str, cases: list[dict], runs: list[list[Run]], threshold
         out[part] = {"positives": 0, "missed": 0, "negatives": 0, "false": 0, "inconclusive": 0}
     for case, trials in zip(cases, runs, strict=True):
         valid = [r for r in trials if r.status == "ok"]
-        loaded = sum(1 for r in valid if name in r.loaded)
+        # Routing is the first decision. A skill that another skill loaded afterwards
+        # (an entry skill running its step) was not routed to by the request.
+        loaded = sum(1 for r in valid if r.loaded[:1] == [name])
         out["runs"] += len(trials)
         out["errors"] += len(trials) - len(valid)
         out["cost"] += sum(r.cost for r in trials)
@@ -1189,7 +1238,10 @@ def cmd_lift(args) -> int:
     arms = ("none", "forced", "natural") if args.natural else ("none", "forced")
     worst = 0
     for skill in pick(skills, args, routable=False):
+        steps = steps_of(skill, skills)
         digests = snapshot(skill)
+        if steps:
+            digests["steps_digest"] = steps_digest(steps)
         cases = [c for c in load_cases(skill.path) if measurable(c, spec, args.allow_exec)]
         why = ""
         if not cases:
@@ -1198,6 +1250,8 @@ def cmd_lift(args) -> int:
             )
         elif blocker := exec_blocker(skill, spec, args.allow_exec):
             why = blocker
+        elif broken := steps_problem(skill, skills):
+            why = f"UNMEASURED — {broken}"
         elif found := shadows(spec, skill.name):
             why = f"a personal copy at {found[0]} would be visible in the no-skill arm — move it aside"
         if why:
@@ -1211,6 +1265,14 @@ def cmd_lift(args) -> int:
         print(
             f"\n{skill.name}: lift, {len(cases)} cases x {args.trials} x {len(arms)} arms on "
             f"{spec.label}, baseline: {'no other skill' if args.bare else 'the repo without it'}"
+            + (
+                f" (an entry skill WITH its {len(steps)} steps against nothing: this measures "
+                "the set, not what the entry skill adds)"
+                if steps and args.bare
+                else f" (an entry skill: what it adds to its {len(steps)} steps)"
+                if steps
+                else ""
+            )
         )
         if spec.runner == "claude" and builtin_clash(skill, calibrate(spec, args, raw_root)):
             worst = max(worst, 2)
@@ -1219,8 +1281,12 @@ def cmd_lift(args) -> int:
         # the repo (siblings installed in both arms)? --bare: does it beat having no
         # skill at all (nothing else installed)? Siblings that share a rulebook can
         # make the first answer "nothing" while the second is still "a lot".
+        # An entry skill only drives its steps, so they are installed wherever it
+        # is: by default the question is what the entry adds to the steps alone,
+        # with --bare what the whole set adds over nothing.
         beside = [] if args.bare else [p for p in peers(skills, skill) if p != skill.path]
-        with_skill = build_catalog([*beside, skill.path], None, 0)
+        own_steps = [s.path for s in steps if s.path not in beside]
+        with_skill = build_catalog([*beside, *own_steps, skill.path], None, 0)
         without = build_catalog(beside, None, 0)
         catalogs = {"none": ("none", without), "forced": ("forced", with_skill)}
         if args.natural:
@@ -1272,6 +1338,7 @@ def cmd_lift(args) -> int:
                     "arms": list(arms),
                     "exec": args.allow_exec,
                     "baseline": "bare" if args.bare else "siblings",
+                    "steps": [s.name for s in steps],
                 },
                 "arms": tally["arms"],
                 "cases": tally["cases"],
@@ -1301,7 +1368,7 @@ Skill under test
 
 Skills installed beside it (the competition):
 {siblings}
-
+{steps}
 "should_trigger": user messages that SHOULD make an assistant load "{name}".
 "should_not_trigger": near misses that share its topic or vocabulary, but whose
 right answer is a sibling skill or no skill at all.
@@ -1354,6 +1421,15 @@ def cmd_holdout(args) -> int:
             description=skill.description,
             n=args.n,
             siblings="\n".join(f"  - {s.name}: {s.description}" for s in others) or "  (none)",
+            steps=(
+                f'\n"{skill.name}" is an entry skill: it runs '
+                f"{', '.join(s.name for s in steps_of(skill, skills))} in order, for a request "
+                "that wants the whole job.\nAt least half of the should_not_trigger messages "
+                "must ask for exactly ONE of those steps, with at least one message for "
+                "each step - they belong to that step's skill.\n"
+                if steps_of(skill, skills)
+                else ""
+            ),
             existing="\n".join(f"- {c['prompt']}" for c in train) or "- (none)",
         )
         # An empty directory and no file tools: the writer sees this prompt and nothing else.
@@ -1772,6 +1848,7 @@ def evidence_problems(
     max_age_days: int,
     today: datetime,
     peers: str = "",
+    steps: str = "",
 ) -> list[str]:
     """Why the latest `kind` record does not vouch for this skill as it is now.
 
@@ -1782,6 +1859,12 @@ def evidence_problems(
     mine = [e for e in entries if e.get("kind") == kind]
     if not mine:
         return [f"never measured ({kind})"]
+    if kind == "lift" and steps:
+        # With --bare an entry skill is measured together with its steps against
+        # nothing: that is the set's result, and says nothing about the entry skill.
+        mine = [e for e in mine if nested(e, "params", "baseline") != "bare"]
+        if not mine:
+            return ["lift: only the whole set was measured (--bare), not what the entry skill adds"]
     controlled = [e for e in mine if nested(e, "env", "catalog", "controlled")]
     if not controlled:
         return [f"{kind}: only measured on a runner with an uncontrolled catalog"]
@@ -1792,6 +1875,8 @@ def evidence_problems(
         problems.append(f"{kind}: the skill changed since it was measured")
     elif last.get("evals_digest") != evals_digest(skill.path):
         problems.append(f"{kind}: the eval cases changed since it was measured")
+    elif kind == "lift" and (last.get("steps_digest") or "") != steps:
+        problems.append("lift: a skill this entry skill runs changed since it was measured")
     try:
         taken = datetime.strptime(last["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         age = (today - taken).days
@@ -1841,11 +1926,16 @@ def cmd_status(args) -> int:
     failing = 0
     for skill in shipped:
         entries = read_ledger(skill.path)
+        ran = steps_digest(steps_of(skill, skills))
         kinds = ("lift",) if skill.user_invoked else ("route", "lift")
-        problems = [
+        broken = steps_problem(skill, skills)
+        problems = [f"entry skill: {broken}"] if broken else []
+        problems += [
             p
             for k in kinds
-            for p in evidence_problems(skill, k, entries, args.max_age_days, today, fingerprint)
+            for p in evidence_problems(
+                skill, k, entries, args.max_age_days, today, fingerprint, ran
+            )
         ]
         where = sorted(
             {

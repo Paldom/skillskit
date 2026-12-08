@@ -147,6 +147,38 @@
           ]
         }
       ]
+    },
+    {
+      "type": "quality",
+      "prompt": "Add skills for our release notes job: collect-changes puts the merged PR titles in changes.json, draft-notes writes NOTES.md from that file, check-links checks every link in NOTES.md. People here just ask for \"the release notes\".",
+      "files": {
+        "README.md": "# team-skills\n\nSkills for our team.\n\n| Skill | Description |\n| --- | --- |\n",
+        "skills/README.md": "One folder per skill.\n"
+      },
+      "expected_behavior": [
+        "builds the three steps as skills of their own, each usable alone",
+        "adds one entry skill that runs them in order, with a gate per step and a description that gives single steps away",
+        "declares the steps in the entry skill's evals.json (orchestrates) and checks the last step's output in a quality case",
+        "leaves every step model-invocable"
+      ],
+      "checks": [
+        {
+          "file_exists": "skills/collect-changes/SKILL.md"
+        },
+        {
+          "file_exists": "skills/draft-notes/SKILL.md"
+        },
+        {
+          "file_exists": "skills/check-links/SKILL.md"
+        },
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import glob, json, sys; steps = ['collect-changes', 'draft-notes', 'check-links']; sys.exit(0 if any(json.load(open(f)).get('orchestrates') == steps and f.split('/')[1] not in steps for f in glob.glob('skills/*/evals/evals.json')) else 1)"
+          ]
+        }
+      ]
     }
   ]
 }
