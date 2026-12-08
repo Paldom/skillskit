@@ -62,6 +62,19 @@ understood yet — that is a brief problem, not a skill problem.
 Both trigger counts are waived for **user-invoked** skills
 (`disable-model-invocation: true`): nothing routes them. Their quality cases stay.
 
+An **entry skill** — one that runs sibling skills in order
+(`skill-authoring.md`) — declares them beside `cases`:
+`"orchestrates": ["step-a", "step-b"]`. Its cases then test the set:
+
+- `should_not_trigger`: a request for **each** single step, one per step at
+  least. Those belong to the step's skill; and each step's own
+  `should_not_trigger` carries the whole-job request. Routing is judged on the
+  first skill a request loads, so a step the entry skill then runs does not
+  count against the step.
+- `quality`: the one-line whole-job request, with `checks` on what the **last**
+  step leaves behind. A check only on the first step's output passes even when
+  the flow stopped there, which is the failure this is for.
+
 | Check | Passes when |
 | --- | --- |
 | `output_contains` / `output_not_contains` | the answer does / does not contain the text (case and spacing ignored) |
@@ -160,6 +173,14 @@ skills are installed in both arms, so the answer is *what this skill adds to the
 rest of the repo* — which can be nothing when a sibling carries the same rulebook.
 `--bare` installs nothing else in either arm: *does it beat no skill at all*.
 A skill can fail the first and pass the second; report both.
+
+An entry skill is installed with the steps it declares in every arm that has
+it. So the default asks *what the entry skill adds to the repo's skills without
+it* — when both arms pass, the steps already chain and the entry skill can go;
+when both fail, the case shows nothing. `--bare` asks *what the whole set adds
+over nothing*: a result about the steps, which `status` never accepts as the
+entry skill's evidence. That evidence goes stale when a step changes, and a
+declared step that is missing or manual-only is reported, not skipped.
 
 The request is the other half of the baseline: both arms get the case's prompt
 word for word. Written as the one line a user would send, `HELPS` covers both

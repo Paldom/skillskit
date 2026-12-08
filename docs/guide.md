@@ -13,7 +13,13 @@ npx skills add Paldom/skillskit
 ```
 
 (or `gh skill install Paldom/skillskit`, or the Claude Code plugin — see the
-README). All six skills work in any Claude Code session afterwards.
+README). All seven skills work in any Claude Code session afterwards.
+
+**The short way through everything below:** type `/skillskit <idea>` (or
+`/skillskit` inside a skills repository). It reads where the project stands
+from the files on disk, runs the next step with the skill that owns it, and
+stops wherever the next move is yours: the commit, opening research, improving
+a failed skill, publishing. The numbered sections are those steps, one by one.
 
 ## 1. Create the project
 
@@ -92,6 +98,14 @@ contract (an unfinished run, or one whose archived sources changed after it was
 sealed, is refused), read in full, and verified claim by claim against its
 archived sources; each finding becomes a single-purpose skill, authored
 eval-first.
+
+When the skills that come out are the steps of one job — each leaves what the
+next one needs — the session also builds an **entry skill** over them: one
+skill that runs the steps in order, checks a gate after each, and gives single
+steps back to the step's own skill. Its user asks for the result in one line
+and never has to know the order. Skills that are alternatives get no router in
+front: that measured worse than none. The rules, and how such a set is
+measured: [skill-authoring.md](skill-authoring.md#one-flow-one-entry-skill).
 
 ## 4. Review and commit — you, not the agent
 

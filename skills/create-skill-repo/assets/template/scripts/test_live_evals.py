@@ -493,6 +493,61 @@ def test_the_holdout_cannot_live_inside_the_repo() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_an_entry_skill_is_measured_with_its_steps_and_goes_stale_with_them() -> None:
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        entry = make_skill(tmp)
+        step_dir = tmp / "skills" / "step-one"
+        step_dir.mkdir()
+        (step_dir / "SKILL.md").write_text(SKILL_MD.replace("demo", "step-one"), encoding="utf-8")
+        skills = L.find_skills(tmp)
+        assert L.steps_of(entry, skills) == [], "an ordinary skill has no steps"
+        declared = {"orchestrates": ["step-one", "demo", "gone"], "cases": []}
+        (entry.path / "evals" / "evals.json").write_text(json.dumps(declared), encoding="utf-8")
+        steps = L.steps_of(entry, skills)
+        assert [s.name for s in steps] == ["step-one"], "itself, unknown names and junk are dropped"
+        seen = L.steps_digest(steps)
+        today = datetime.now(timezone.utc) + timedelta(minutes=1)
+        record = {
+            "kind": "lift", "verdict": "HELPS", "steps_digest": seen,
+            "env": {"runner": "claude", "catalog": {"controlled": True}},
+            "params": {"trials": 5, "arms": ["none", "forced"], "baseline": "siblings"},
+        }  # fmt: skip
+        L.record(entry, record)
+
+        def open_items() -> str:
+            now = L.steps_digest(L.steps_of(entry, skills))
+            ledger = L.read_ledger(entry.path)
+            return " | ".join(L.evidence_problems(entry, "lift", ledger, 30, today, "", now))
+
+        assert "entry skill runs changed" not in open_items()
+        (step_dir / "SKILL.md").write_text(SKILL_MD + "edited\n", encoding="utf-8")
+        assert "entry skill runs changed" in open_items(), "its evidence is about the set"
+        # Measured only together with its steps against nothing: that is the set's result.
+        (step_dir / "SKILL.md").write_text(SKILL_MD.replace("demo", "step-one"), encoding="utf-8")
+        (entry.path / "evals" / L.LEDGER).unlink()
+        L.record(entry, {**record, "params": {**record["params"], "baseline": "bare"}})
+        assert "only the whole set was measured" in open_items()
+        # A declared step that is missing, or that no skill can load, is said - not dropped.
+        assert "not other skills of this repo: demo, gone" in L.steps_problem(entry, skills)
+        manual = SKILL_MD.replace("demo", "step-one").replace(
+            "---\n\n", "disable-model-invocation: true\n---\n\n", 1
+        )
+        (step_dir / "SKILL.md").write_text(manual, encoding="utf-8")
+        (tmp / "skills" / "step-two").mkdir()
+        (tmp / "skills" / "step-two" / "SKILL.md").write_text(
+            SKILL_MD.replace("demo", "step-two"), encoding="utf-8"
+        )
+        once = {"orchestrates": ["step-one"], "cases": []}
+        (entry.path / "evals" / "evals.json").write_text(json.dumps(once), encoding="utf-8")
+        assert "two or more skills" in L.steps_problem(entry, L.find_skills(tmp))
+        only = {"orchestrates": ["step-one", "step-two"], "cases": []}
+        (entry.path / "evals" / "evals.json").write_text(json.dumps(only), encoding="utf-8")
+        assert "manual-only steps" in L.steps_problem(entry, L.find_skills(tmp))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

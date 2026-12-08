@@ -32,7 +32,10 @@ treat `$ARGUMENTS` as the skill name or idea to scope in step 1.
    got wrong, or one it gets right only from a long brief the owner keeps
    retyping (then the skill carries that brief; `docs/skill-authoring.md`). Typed
    as the one-line request, that task becomes quality case #1. If the sentence needs
-   "and", split into multiple skills and do them one at a time. Check `skills/` and the README catalog
+   "and", split into multiple skills and do them one at a time. When the pieces
+   are the steps of one job, each feeding the next, build the steps and then one
+   **entry skill** that runs them in order ("One flow, one entry skill" in
+   `docs/skill-authoring.md`); alternatives get no router. Check `skills/` and the README catalog
    for overlap — near-neighbor descriptions steal each other's triggers; adjust scope
    or plan disjoint wording. Then decide *who invokes it*, because it changes the
    name, the description, and the eval set: **model-invoked** (default) or

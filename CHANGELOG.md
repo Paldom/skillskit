@@ -7,6 +7,92 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+A set of skills that is one flow now gets a single entry point. Until this
+change the kit only split: one purpose per skill, and a paste-ready prompt to
+order them. Based on a boosted research run on how shipped collections compose
+skills (December 2026), checked against Claude Code's own documentation.
+
+### Added
+- **Entry skills** (`docs/skill-authoring.md`, "One flow, one entry skill"):
+  when a repo's skills are the steps of one job, one more skill runs them in
+  order. The rules come from where shipped orchestrators break: it claims only
+  the whole job and gives single steps back; its body is the order, a gate per
+  step and the named stops, with "after every step, read the status again" at
+  the top (a step's skill does not hand control back); state lives in files,
+  read by a status script; steps do not know they are steps and are never
+  manual-only (another skill cannot load one); no router in front of skills
+  that are alternatives (that measured worse than none); one level only.
+- The goal prompt, `add-skill` (root + bundled) and `skill-from-research` build
+  one. Gate result for `add-skill` (`compare`, final content): a three-step
+  request produced the three steps plus a declared entry skill in 5 of 5 runs,
+  0 of 5 with the committed version; the existing case stayed 5 of 5.
+- `"orchestrates": ["step-a", "step-b"]` in the entry skill's `evals.json`
+  declares the steps. `make check` then errors when a step is missing, is
+  manual-only, is not named in the body or is named in another order, when the
+  entry skill sets `context: fork`, or when a step is an entry skill itself; it
+  warns when the description does not give single steps away.
+- `live_evals.py`: an entry skill is installed with its steps wherever it is
+  measured (default: what it adds to the repo without it; `--bare`: the whole
+  set against nothing, never accepted as the entry skill's evidence); its
+  evidence goes stale when a step changes; a missing or manual-only declared
+  step is reported; the sealed routing set gets a request per single step.
+- `skillskit` — the kit's own entry point, user-invoked: `/skillskit <idea>` or
+  `/skillskit` in a skills repository. `scripts/project_status.py` reads the
+  project's state from disk (Git, the repo's own gate and evidence report —
+  those only once the owner has committed the scaffold) and names the next
+  step; the skill runs it with the skill that owns it and stops at every move
+  that is the owner's. It is manual-only because the job costs quota and ends
+  in publishing; `evolve-skill` and `publish-repo` stay manual, so it tells the
+  owner what to type there.
+
+### Changed
+- Routing is judged on the first skill a request loads. A step loaded by an
+  entry skill afterwards no longer counts as routed to (`live_evals.py route`).
+- The goal prompt's `docs/setup-prompt.md` step is replaced by the entry-skill
+  step; the README standard leads a workflow section with the entry skill.
+
+### Known limits
+- No published test, and none here, compares the same skills flat and behind an
+  entry skill across harnesses. Skill-to-skill loading is specified by no
+  standard; the rules are written for Claude Code's Skill tool and worded
+  harness-neutrally, and are unverified on Codex, Copilot and the rest.
+- `skillskit`'s first draft measured `HURTS` (2 of 5 against 5 of 5 without
+  it): a vague stop rule made the agent ask before harmless steps, and the
+  status script took a folder without Git for a clean tree. Both were fixed and
+  the case was rewritten with the design (an un-versioned folder is now the
+  owner's stop). On the final content it measures `HELPS`, 10 of 10 against 5
+  of 10 — but both measurable cases show restraint only: it stops at the
+  owner's gate instead of upgrading or scaffolding on its own. That it carries
+  a project through several steps is not measured: those steps act on GitHub or
+  need a committed repository, which a headless run does not have.
+- The entry-skill rules live in the shared rulebook, which every authoring
+  skill carries. So `add-skill`'s own outcome against the repo without it is
+  `NO_MEASURED_EFFECT` (10 of 10 against 9 of 10): a sibling with the same
+  rulebook builds the entry skill too. Against the committed version the edit
+  is what changed the result (0 of 5 to 5 of 5).
+- Reviewed three times by GPT-6.2 Astra, Claude Fable 5.2 and Grok 4.7. Round
+  one (two "not yet", one "ship after fixing"): a file-read fallback that
+  walked around manual-only steps, a staged scaffold read as committed,
+  repository code run before the owner's review, a whole-set result standing
+  in for the entry skill's, prompt and Definition of Done disagreeing. Round
+  two (the same split): an upgrade's tooling run before the owner committed
+  it, a failing or unknown evidence line leading to another measurement, a
+  silent harness read as "all measured", the order check tripping on prose,
+  the brain rule stated two ways. Round three (all three "ship after
+  fixing"): "measured the wrong way" classed as a failure, a missing `make`
+  sent to skill repair, a deleted harness upgraded before review, a workflow
+  line naming a later step read as out of order. Each is fixed and pinned by a
+  self-check. Left open, knowingly: a silent agent passes `skillskit`'s
+  restraint cases, and the `add-skill` case does not check that a step it
+  built is model-invocable.
+- Evidence after this change (`live_evals.py status`): routing passes on a
+  sealed holdout for `create-skill-repo`, `skill-from-research` and
+  `upgrade-repo`; outcome `HELPS` for `evolve-skill` and `skillskit`.
+  `add-skill` still fails routing (its description is unchanged) and four
+  skills have no outcome case that runs unattended.
+
 ## [0.3.1] - 2026-12-07
 
 ### Changed
@@ -447,6 +533,7 @@ self-check.
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.4.0]: https://github.com/Paldom/skillskit/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Paldom/skillskit/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Paldom/skillskit/releases/tag/v0.3.0
 [0.2.2]: https://github.com/Paldom/skillskit/releases/tag/v0.2.2

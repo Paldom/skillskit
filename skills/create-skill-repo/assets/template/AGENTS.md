@@ -37,6 +37,10 @@ distributed via the plugin manifest in `.claude-plugin/`.
 - SKILL.md bodies target 25–150 lines (< 500 is the hard ceiling); long material goes
   to `references/` (linked one level deep); deterministic steps go to `scripts/` with
   non-zero exit on failure.
+- Skills that are the steps of one job get an **entry skill** over them
+  (`docs/skill-authoring.md`, "One flow, one entry skill"): declared with
+  `"orchestrates"` in its `evals.json`, steps never manual-only, measured
+  against the steps without it. No router over skills that are alternatives.
 - Every added/changed skill updates the README catalog table, `CHANGELOG.md`, and
   its `skills.sh.json` grouping.
 - Publication to skills.sh happens ONLY via the bundled `/publish-repo` skill

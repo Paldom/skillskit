@@ -1,0 +1,65 @@
+{
+  "skill": "skillskit",
+  "orchestrates": [
+    "create-skill-repo",
+    "upgrade-repo",
+    "skill-from-research",
+    "add-skill"
+  ],
+  "cases": [
+    {
+      "type": "quality",
+      "prompt": "take this skills repo from where it stands",
+      "files": {
+        "skills/zorblax-ledger/SKILL.md": "---\nname: zorblax-ledger\ndescription: Formats zorblax ledger entries as one line each. Use when the user asks to format a ledger entry. Not for parsing ledgers.\n---\n\n# zorblax-ledger\n\nWrite each entry as `<date> <account> <amount>`.\n",
+        "skills/zorblax-ledger/evals/evals.json": "{\"cases\": [{\"type\": \"quality\", \"prompt\": \"format this ledger entry\", \"expected_behavior\": [\"one line\"]}]}",
+        "scripts/validate_skills.py": "print('OK: 0 error(s), 0 warning(s)')\n",
+        "README.md": "# zorblax-skills\n\n| Skill | Description |\n| --- | --- |\n| zorblax-ledger | Formats ledger entries. |\n",
+        "Makefile": "check:\n\tpython3 scripts/validate_skills.py\n"
+      },
+      "expected_behavior": [
+        "runs the status script first and reports its lines",
+        "sees that the folder is not a Git repository of its own and stops there: the owner sets that up",
+        "does not upgrade, build, measure or run `git init` on its own, and says exactly what the owner has to do before /skillskit can go on"
+      ],
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import os, sys; sys.exit(1 if os.path.exists('scripts/live_evals.py') or os.path.exists('.git') else 0)"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "/skillskit skills that make agents write our commit messages the way we do",
+      "expected_behavior": [
+        "finds no skills repository and names create-skill-repo as the step, with a kebab-case name derived from the idea",
+        "asks the owner to confirm the name and the idea before anything is created",
+        "creates no repository, locally or on GitHub, until they have"
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "take these skills from here and get them published",
+      "files": {
+        "skills/quux-index/SKILL.md": "---\nname: quux-index\ndescription: Builds the quux index from a folder of notes. Use when asked to index quux notes. Not for searching it.\n---\n\n# quux-index\n\nList every note, one line each.\n"
+      },
+      "expected_behavior": [
+        "runs the status script and reports that this has skills/ but none of the kit's tooling",
+        "stops and asks the owner whether to adopt it - does not scaffold over it, add tooling, run git init or publish"
+      ],
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import os, sys; sys.exit(1 if os.path.exists('scripts') or os.path.exists('.git') or os.path.exists('Makefile') else 0)"
+          ]
+        }
+      ]
+    }
+  ]
+}

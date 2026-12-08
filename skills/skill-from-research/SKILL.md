@@ -59,7 +59,9 @@ into one mega-skill, and cite gitignored research paths from committed files.
    published skills the run found on this topic (`skill_candidates`). Read the
    closest ones; build only what they lack, and be able to say what yours does
    differently. Then split the material into single-purpose skills — if a
-   skill needs "and" to describe, split it. Check the destination repo's
+   skill needs "and" to describe, split it. If the skills are the steps of
+   one job, each feeding the next, plan one entry skill over them as well
+   ("One flow, one entry skill" in `references/skill-authoring.md`). Check the destination repo's
    catalog for trigger overlap; plan disjoint descriptions. Rules and the
    pack-to-skill mapping live in `references/research-pack.md`.
 4. **Pick the destination.**

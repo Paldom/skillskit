@@ -263,6 +263,51 @@ def test_quality_checks_are_validated() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def entry_findings(tmp: Path, steps: object, body: str, flagged: str = "", desc: str = "") -> str:
+    """Findings for a repo with an entry skill `run-all` and the steps `plan-it`, `ship-it`."""
+    head = "---\nname: {}\ndescription: {}\n{}---\n\n# x\n\n"
+    for name in ("run-all", "plan-it", "ship-it"):
+        folder = tmp / "skills" / name / "evals"
+        folder.mkdir(parents=True, exist_ok=True)
+        own = desc or "Does the whole job. Not for one step." if name == "run-all" else "A step."
+        flag = "disable-model-invocation: true\n" if name == flagged else ""
+        text = head.format(name, own, flag) + (body if name == "run-all" else "Do it.\n")
+        (folder.parent / "SKILL.md").write_text(text, encoding="utf-8")
+        data = {"cases": [], **({"orchestrates": steps} if name == "run-all" else {})}
+        (folder / "evals.json").write_text(V.json.dumps(data), encoding="utf-8")
+    V.errors.clear()
+    V.warnings.clear()
+    V.check_entry_skills(tmp, ["run-all", "plan-it", "ship-it"])
+    return " | ".join(V.errors + V.warnings)
+
+
+def test_an_entry_skill_can_actually_run_the_steps_it_declares() -> None:
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        good = "1. `plan-it`, then check.\n2. `ship-it`.\n"
+        both = ["plan-it", "ship-it"]
+        assert entry_findings(tmp, both, good) == ""
+        assert "two or more other skills" in entry_findings(tmp, ["plan-it"], good)
+        assert "two or more other skills" in entry_findings(tmp, ["plan-it", "run-all"], good)
+        assert "not a skill under skills/" in entry_findings(tmp, ["plan-it", "gone"], good)
+        assert "never names it" in entry_findings(tmp, both, "1. `plan-it`, then ship.\n")
+        assert "another order" in entry_findings(tmp, both, "1. `ship-it`.\n2. `plan-it`.\n")
+        later = "1. `plan-it` writes what `ship-it` reads.\n2. `ship-it`.\n"
+        assert entry_findings(tmp, both, later) == "", "a line belongs to its first step"
+        prose = "Not for only `ship-it` or only `plan-it`.\n\n" + good
+        assert entry_findings(tmp, both, prose) == "", "prose may name the steps in any order"
+        forked = entry_findings(tmp, both, good, desc="Whole job. Not for one step.\ncontext: fork")
+        assert "cannot set `context: fork`" in forked
+        # A manual-only step can never be loaded by the entry skill.
+        assert "cannot load a manual-only" in entry_findings(tmp, both, good, flagged="ship-it")
+        # The entry skill itself may be manual-only: then nothing routes it at all.
+        whole = "Does the whole job, every step of it."
+        assert "give single steps away" in entry_findings(tmp, both, good, desc=whole)
+        assert entry_findings(tmp, both, good, flagged="run-all", desc=whole) == ""
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_repo_scans_clean() -> None:
     """This repo's own skills must raise no security ERROR.
 
