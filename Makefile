@@ -1,4 +1,4 @@
-.PHONY: check validate lint evals test hooks live release-check
+.PHONY: check validate lint evals test page hooks live release-check
 
 ## check: run every quality gate (what CI runs)
 check: validate lint evals test
@@ -31,7 +31,14 @@ test:
 	python3 scripts/test_live_evals.py
 	python3 scripts/test_pack_inventory.py
 	python3 scripts/test_scaffold.py
+	python3 scripts/test_picks.py
 	python3 scripts/check_sync.py
+
+## page: click through the quick-picks page in a real browser, light and dark
+#  Local only: needs a Chromium. PICKS_CHROMIUM=<path> uses one you have, otherwise
+#  run `uvx --from playwright==1.64.1 playwright install chromium` once.
+page:
+	uvx --with 'playwright==1.64.1' python scripts/test_picks_page.py
 
 ## live: measure every skill against a real agent — routing, then outcome
 #  Needs a logged-in `claude` CLI and spends quota, so it is never part of `check`

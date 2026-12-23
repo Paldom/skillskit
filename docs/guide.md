@@ -13,7 +13,7 @@ npx skills add Paldom/skillskit
 ```
 
 (or `gh skill install Paldom/skillskit`, or the Claude Code plugin — see the
-README). All seven skills work in any Claude Code session afterwards.
+README). All eight skills work in any Claude Code session afterwards.
 
 **The short way through everything below:** type `/skillskit <idea>` (or
 `/skillskit` inside a skills repository). It reads where the project stands
@@ -178,7 +178,8 @@ python3 scripts/live_evals.py compare --skill <skill>   # committed version vs t
 By hand, the same rule: `/evolve-skill <skill>` when one misbehaves — the failure
 becomes a test case, and an edit is kept only if it measurably beats the
 committed version. New research → ingest, open, and `/skill-from-research`
-again. A one-off skill from an idea → `/add-skill <name or idea>`. The
+again. Choices that only you can make, such as which of two pictures is better →
+`/quick-picks <name>`, at any point. A one-off skill from an idea → `/add-skill <name or idea>`. The
 workspace's own `README.md` has every command, written for that project.
 
 ## Giving an existing repository a brain

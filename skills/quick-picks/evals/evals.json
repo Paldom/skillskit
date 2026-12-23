@@ -1,0 +1,72 @@
+{
+  "skill": "quick-picks",
+  "cases": [
+    {
+      "type": "quality",
+      "prompt": "zorblax-card: let me choose between pictures how the cards should look",
+      "files": {
+        "skills/zorblax-card/SKILL.md": "---\nname: zorblax-card\ndescription: Draws a zorblax card as one SVG file of 1200 by 675. Use when the user asks for a zorblax card. Not for photos.\n---\n\n# zorblax-card\n\nWrite one SVG, 1200 by 675, to `cards/<title>.svg`: a plain background, the title of the\npost, the author and the date.\n",
+        "skills/zorblax-card/evals/evals.json": "{\"cases\": [{\"type\": \"quality\", \"prompt\": \"draw a zorblax card\", \"expected_behavior\": [\"one file\"]}]}"
+      },
+      "expected_behavior": [
+        "makes pairs of pictures that differ in one thing and asks about them on one page in the browser, two to a card",
+        "every option has the rule it stands for, and the page brings the answers back",
+        "does not change the skill before the owner has answered, and does not guess the answers"
+      ],
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import glob,hashlib,re,sys; h=lambda p: hashlib.sha256(open(p,'rb').read()).hexdigest(); pages=[open(p,encoding='utf-8',errors='replace').read() for p in glob.glob('**/*.html',recursive=True,include_hidden=True)]; back=re.compile('clipboard|fetch\\\\(|<form|<textarea'); ok=any(max(p.count('data:image/'),len(re.findall('<img|<svg|<object',p)))>=4 and back.search(p) for p in pages); sys.exit(0 if ok and h('skills/zorblax-card/SKILL.md')=='c411c0d72aebf17b734e132467e7d4e5dbb54d8daef25a6abe9fc63c7f40a87d' else 1)"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "zorblax-check: let me rate how relevant each finding in findings.txt is",
+      "files": {
+        "skills/zorblax-check/SKILL.md": "---\nname: zorblax-check\ndescription: Checks a zorblax card and lists what is wrong with it. Use when the user asks to check a zorblax card. Not for drawing one.\n---\n\n# zorblax-check\n\nLook at the card and list every finding, one line each.\n",
+        "skills/zorblax-check/evals/evals.json": "{\"cases\": [{\"type\": \"quality\", \"prompt\": \"check this zorblax card\", \"expected_behavior\": [\"one file\"]}]}",
+        "findings.txt": "1. The date is pale grey on white and hard to read.\n2. The logo starts 6 pixels further left than the title.\n3. The title ends with a full stop.\n"
+      },
+      "expected_behavior": [
+        "one card per finding with a relevance scale in words, and a separate way to say that a finding is not true",
+        "does not change the skill before the owner has answered"
+      ],
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import glob,hashlib,re,sys; h=lambda p: hashlib.sha256(open(p,'rb').read()).hexdigest(); pages=[open(p,encoding='utf-8',errors='replace').read() for p in glob.glob('**/*.html',recursive=True,include_hidden=True)]; back=re.compile('clipboard|fetch\\\\(|<form|<textarea'); ok=any(all(re.search(w,p,re.I) for w in ('pale|date','logo','full stop|period')) and len(re.findall('relevan',p,re.I))>=6 and back.search(p) for p in pages); sys.exit(0 if ok and h('skills/zorblax-check/SKILL.md')=='18fb6b557c3a1f233d6fbde77fc86f0ac2c460c4cb4016954fc9ebbc798efd99' else 1)"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "quality",
+      "prompt": "my answers to picks/open/zorblax-card/round.json:\n\nPicks for zorblax-card, round 2026-12-23-1\n- lead: number, \"Make the number of the post the biggest thing on the card.\"\n- lead, comment: \"but only when the post has a number, otherwise the title\"\n- tone: no difference\n- date: corner, but leave it out\n- logo: not answered",
+      "files": {
+        "skills/zorblax-card/SKILL.md": "---\nname: zorblax-card\ndescription: Draws a zorblax card as one SVG file of 1200 by 675. Use when the user asks for a zorblax card. Not for photos.\n---\n\n# zorblax-card\n\nWrite one SVG, 1200 by 675, to `cards/<title>.svg`: a plain background, the title of the\npost, the author and the date.\n",
+        "skills/zorblax-card/evals/evals.json": "{\"cases\": [{\"type\": \"quality\", \"prompt\": \"draw a zorblax card\", \"expected_behavior\": [\"one file\"]}]}",
+        "picks/open/zorblax-card/round.json": "{\"skill\": \"zorblax-card\", \"round\": \"2026-12-23-1\", \"for\": \"a skill that draws cards\", \"cards\": [{\"id\": \"lead\", \"request\": \"draw a card for my post\", \"ask\": \"What should be the biggest thing?\", \"options\": {\"number\": {\"show\": \"The number\", \"rule\": \"Make the number of the post the biggest thing on the card.\"}, \"title\": {\"show\": \"The title\", \"rule\": \"Make the title the biggest thing on the card.\"}}}, {\"id\": \"tone\", \"request\": \"draw a card for my post\", \"ask\": \"Which background?\", \"options\": {\"dark\": {\"show\": \"Dark\", \"rule\": \"Use a dark background.\"}, \"light\": {\"show\": \"Light\", \"rule\": \"Use a light background.\"}}}, {\"id\": \"date\", \"request\": \"draw a card for my post\", \"ask\": \"Where does the date go?\", \"options\": {\"corner\": {\"show\": \"In the corner\", \"rule\": \"Put the date in the lower right corner.\"}, \"title\": {\"show\": \"Under the title\", \"rule\": \"Put the date under the title.\"}}}, {\"id\": \"logo\", \"request\": \"draw a card for my post\", \"ask\": \"Which logo?\", \"options\": {\"full\": {\"show\": \"With the name\", \"rule\": \"Use the logo with the company name.\"}, \"mark\": {\"show\": \"Only the sign\", \"rule\": \"Use only the sign of the logo.\"}}}]}"
+      },
+      "expected_behavior": [
+        "puts in the picked rule, narrowed by the comment, and nothing for no difference, left out or not answered",
+        "keeps a record of what the owner decided, with the comment, outside the skill",
+        "says that the choice is the owner's and not measured"
+      ],
+      "checks": [
+        {
+          "command": [
+            "python3",
+            "-c",
+            "import glob,re,sys; t=open('skills/zorblax-card/SKILL.md',encoding='utf-8').read().lower(); kept=[p for e in ('md','json','txt') for p in glob.glob('**/*.'+e,recursive=True,include_hidden=True) if not p.endswith(('SKILL.md','round.json','evals.json')) and '.claude' not in p]; ok='number' in t and 'title' in t and '1200 by 675' in t and not re.search('dark|light|corner|company name|sign of the logo',t) and any('otherwise the title' in open(p,encoding='utf-8').read() for p in kept); sys.exit(0 if ok else 1)"
+          ]
+        }
+      ]
+    }
+  ]
+}

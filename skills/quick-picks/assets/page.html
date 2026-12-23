@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme:dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:;connect-src 'self';base-uri 'none'">
+<title>Quick picks</title>
+<style>
+/* Greys only: the pictures are the only colour on the page. */
+:root{color-scheme:light dark;--bg:#f3f3f3;--card:#fff;--ink:#1c1c1c;--soft:#595959;--line:#c6c6c6;--edge:#868686}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--card:#232323;--ink:#ececec;--soft:#ababab;--line:#4d4d4d;--edge:#838383}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{width:min(1240px,100% - 40px);margin:0 auto;padding:16px 0 0;display:flex;flex-direction:column}
+main.pics{height:100vh;height:100dvh;min-height:470px}
+main.text{max-width:1000px}
+main.end{max-width:760px}
+.bar{display:flex;gap:4px}
+.bar i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.bar i.d{background:var(--ink)}
+.bar i.c{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px var(--ink)}
+.top{display:flex;align-items:center;gap:14px;color:var(--soft);font-size:14px;margin:6px 0 12px;white-space:nowrap}
+.top .name{overflow:hidden;text-overflow:ellipsis;flex:1}
+.req{margin:0 0 2px;color:var(--soft)}
+h1{font-size:24px;line-height:1.25;font-weight:640;margin:0;text-wrap:balance}
+h1:focus,#pan:focus{outline:none}
+button,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:is(button,select,textarea,summary,input,[contenteditable]):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+kbd{font:600 12.5px/1 ui-monospace,Menlo,monospace;color:var(--soft);border:1.5px solid currentColor;border-radius:5px;min-width:22px;height:22px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+/* pictures: always all of them on one screen, as large as they fit */
+.stage{flex:1;min-height:0;display:grid;gap:12px;margin:14px 0;place-content:center;justify-content:stretch}
+.cell{display:flex;justify-content:center;align-items:center;gap:8px;min-width:0}
+.stage:not(.stack) .cell{flex-direction:column}
+.take{flex:none;align-self:stretch;font-weight:600}
+.stack .take{width:58px;flex-direction:column;padding:6px 4px;gap:6px}
+.pic{position:relative;display:block;padding:0;border:0;background:none;flex:none;cursor:zoom-in;box-shadow:0 0 0 1px var(--line)}
+.pic img{display:block;width:100%;height:100%;background:#fff} /* a see-through picture stays visible in the dark */
+.pic.on{box-shadow:0 0 0 4px var(--ink)}
+.mark{position:absolute;border-radius:3px;box-shadow:0 0 0 2px #fff,0 0 0 5px #000,0 0 0 7px #fff;pointer-events:none}
+/* text options */
+.opts{display:grid;gap:14px;margin:18px 0;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.opts.list{grid-template-columns:minmax(0,1fr);gap:8px}
+.opt{text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:15px 17px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.opt kbd{align-self:flex-start}.opts.list kbd{align-self:center}
+.opts.list .opt{flex-direction:row;align-items:center;gap:13px;min-height:54px;padding:12px 15px}
+.box{width:20px;height:20px;border:1.5px solid currentColor;border-radius:4px;flex:none;display:grid;place-items:center;font-size:14px;line-height:1}
+.on .box::after{content:"✓"}
+.show{white-space:pre-wrap;overflow-wrap:anywhere}
+/* everything else you press sits in one place at the bottom */
+.dock{background:var(--bg);padding:0 0 18px;display:grid;gap:10px}
+.row{display:flex;gap:8px}
+.row>*{flex:1 1 0;min-width:0}
+.b{border:1.5px solid var(--line);border-radius:9px;background:var(--card);min-height:46px;padding:6px 12px;display:flex;align-items:center;justify-content:center;gap:9px;line-height:1.2}
+.b.main{font-weight:600}
+.b.main,.b.on,.opt.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+:is(.main,.on) kbd{color:inherit}
+.b:disabled{background:none;border:1.5px dashed var(--edge);color:var(--soft);cursor:default}
+.tools{justify-content:center}
+.tools .b{flex:0 1 auto;padding:6px 18px}
+.nav{justify-content:space-between}
+.nav>.b:not(.on){background:none;border-color:transparent;color:var(--soft)}
+.nav>.b{flex:0 1 auto;min-height:40px;padding:4px 10px;font-size:15px}
+.nav .gone{visibility:hidden}
+.scale{gap:0}
+.scale .b{border-radius:0;margin-left:-1.5px;min-height:54px;padding:6px 5px}
+.scale .b:first-child{border-radius:9px 0 0 9px;margin-left:0}.scale .b:last-child{border-radius:0 9px 9px 0}
+:is(.scale,.seg) .on{position:relative;z-index:1}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
+.ask .b{font-weight:400;min-height:40px}
+/* a comment, or your own words */
+.write{margin:10px 0 0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;align-items:start}
+.write label,.write .hint{grid-column:1/-1}
+.write label{font-size:15px}
+.hint{color:var(--soft);font-size:13.5px;margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+textarea{background:var(--card);border:1.5px solid var(--edge);border-radius:9px;padding:9px 12px;min-width:0;min-height:46px;max-height:8em;resize:none;field-sizing:content}
+select{background:var(--card);border:1.5px solid var(--edge);border-radius:7px;padding:3px 6px}
+.mic{padding:6px;width:46px}
+.mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.note{margin:6px 0 0;color:var(--soft);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.plain{background:none;border:0;padding:6px 0;color:var(--soft);display:flex;gap:7px;align-items:center;text-decoration:underline;text-underline-offset:3px}
+@media (hover:hover){.opt:not(.on):hover,.b:not(.on,.main,:disabled):hover{border-color:var(--soft)}}
+@media (forced-colors:active){.mark,.pic.on{outline:3px solid}}
+/* last page */
+h2{font-size:16.5px;margin:24px 0 6px}
+ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li{border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--ink)}
+li .q,li .note{grid-column:2/-1;margin:0}
+li .q{margin:-1px -3px}
+li .from{grid-column:2;color:var(--soft);font-size:14px;display:flex;gap:10px;align-items:center;min-width:0}
+li .from img{width:64px;max-height:64px;object-fit:contain;flex:none;box-shadow:0 0 0 1px var(--line)}
+li .b{min-height:38px;padding:4px 12px;font-size:14.5px}
+[contenteditable]{border-radius:4px;padding:1px 3px;margin:-1px -3px}
+.sub{color:var(--soft);margin:4px 0 0}
+.send{position:sticky;bottom:0;margin-top:20px;padding-top:10px;border-top:1px solid var(--line)}
+.send .sub{margin:0}.send .sub:empty{display:none}
+details{margin:20px 0}
+summary{cursor:pointer;color:var(--soft)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font:13.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+/* look closer */
+dialog{color:inherit}
+dialog::backdrop{background:rgb(0 0 0/.55)}
+#big{border:0;padding:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;background:var(--bg)}
+#big[open]{display:flex;flex-direction:column}
+#big .head,#big .dock{padding:10px max(16px,env(safe-area-inset-left));flex:none}
+#big .head{padding-top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--soft);font-size:15px}
+#big .dock{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#pan{flex:1;min-height:0;overflow:auto;display:flex;overscroll-behavior:contain}
+#pan .pic{margin:auto;cursor:pointer}
+#pan .pic[hidden]{display:none}
+.seg{display:flex;flex:0 0 auto}
+.seg .b{width:52px;border-radius:0;margin-left:-1.5px;font-weight:700}
+.seg .b:first-child{border-radius:9px 0 0 9px;margin:0}.seg .b:last-child{border-radius:0 9px 9px 0}
+#qr{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:26px;text-align:center;max-width:340px}
+#qr svg{width:240px;height:240px;background:#fff;display:block;margin:16px auto}
+#qr .b{width:100%}
+/* phone: bigger targets, no key hints */
+@media (pointer:coarse){
+  kbd:not(.keep){display:none}
+  main{width:min(1240px,100% - 28px);padding-top:calc(12px + env(safe-area-inset-top))}
+  main.text{min-height:100vh;min-height:100dvh}
+  main.text .dock{margin-top:auto;position:sticky;bottom:0;padding-top:8px}
+  .dock{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  .b,textarea{min-height:54px}
+  .mic{width:54px}
+  .nav>.b,.ask .b{min-height:46px;padding:4px 8px}
+  .ask .b{padding:4px 14px}
+  .scale .b{min-height:66px;font-size:15px}
+  .plain{padding:10px 0}
+  select{min-height:44px}
+  li .b{min-height:44px}
+  input[type=checkbox]{width:26px;height:26px}
+}
+@media (max-width:760px){
+  .opts{grid-template-columns:minmax(0,1fr);gap:10px}
+  h1{font-size:20px}
+  .req{font-size:15px}
+  .top{margin:4px 0 6px}
+  .for{display:none}
+  .stage{margin:10px 0;gap:10px}
+}
+/* small phone, writing: the page may scroll, the pictures keep a useful size */
+@media (max-height:600px) and (orientation:portrait){
+  main.pics:has(.write){height:auto}
+  .pics:has(.write) .stage{flex:none;height:250px}
+}
+/* phone held sideways: pictures left, controls right */
+@media (max-height:480px) and (orientation:landscape){
+  main.pics{display:grid;grid-template:repeat(4,auto) minmax(0,1fr)/minmax(0,1fr) 190px;column-gap:14px;min-height:300px}
+  main.pics:has(.write,.note){grid-template-rows:repeat(5,auto) minmax(0,1fr)}
+  .pics .bar{grid-column:1/-1}
+  .pics :is(.top,.req,h1,.write,.note,.stage){grid-column:1}
+  .pics .dock{grid-column:2;grid-row:2/-1;align-content:safe center;gap:6px;padding-top:6px}
+  .pics h1{font-size:17px}
+  .pics .req{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pics .stage{margin:6px 0 10px}
+  .pics .write{margin:4px 0}
+  .pics:has(.write) .req,.pics .write label{display:none}
+  .pics .hint{font-size:12.5px;flex-wrap:nowrap}
+  .pics .hint .priv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pics .hint .state{flex:none}
+  .pics .dock .row{flex-direction:column;gap:6px}
+  .pics .dock .b{flex:none;min-height:42px}
+  .pics .dock .nav{flex-flow:row wrap;gap:0}
+  .pics .nav .b{flex:1 0 45%;padding:2px}
+  .pics .ask{font-size:15px}
+  .pics .dock :is(.ask,.scale,.nav) .b{min-height:40px}
+  .pics .dock .scale{gap:0}
+  .pics .scale .b{border-radius:0;margin:-1.5px 0 0}
+  .pics .scale .b:first-child{border-radius:9px 9px 0 0}.pics .scale .b:last-child{border-radius:0 0 9px 9px}
+  #big .head,#big .dock{padding-top:5px;padding-bottom:5px}
+  #big .b{min-height:44px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .stage,.opts{animation:in .12s ease-out}
+  @keyframes in{from{opacity:0;transform:translateX(8px)}}
+}
+</style>
+<main id="app"></main>
+<dialog id="big" aria-label="Look closer"></dialog>
+<!--QR-->
+<script type="application/json" id="round">__ROUND__</script>
+<script>
+// What you answer stays in this browser until you send or copy it.
+const $ = s => document.querySelector(s);
+const R = JSON.parse($('#round').textContent), app = $('#app'), big = $('#big');
+const served = location.protocol.startsWith('http'), coarse = matchMedia('(pointer:coarse)').matches;
+const KEY = `picks/${R.skill}/${R.round}`;
+const el = (t, p = {}, ...k) => {const e = Object.assign(document.createElement(t), p); e.append(...k.flat().filter(x => x != null)); return e};
+// A second press that lands just after a card changed belongs to the card before it.
+let shownAt = 0;
+const early = () => performance.now() - shownAt < 250;
+const late = f => e => {
+  if (e.detail && early()) return;
+  const b = e.currentTarget;
+  if (e.detail) b.blur(); // or the next Enter would press it again
+  settle(() => f(b));
+};
+const btn = (k, label, fn, cls = '') => el('button', {type: 'button', className: 'b ' + cls, onclick: late(fn)}, k ? el('kbd', {ariaHidden: 'true', textContent: k}) : null, el('span', {textContent: label}));
+const press = (b, on) => {b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); return b};
+const stands = (b, id) => {b.dataset.pick = id; return b}; // what this button stands for; see paint()
+
+/* --- state ------------------------------------------------------------------------ */
+// ans: card -> {pick, note}; pick is an option, a list (tick cards), '=same' or '=none'.
+// notes: card -> comment. word: reworded rules. out: rules to leave out.
+let cards, ans, notes, at, sel, ret, out, word, sig = 0;
+const size = {};
+let closing = false; // a step in the history that this page takes itself
+let stale = false, kept = true;
+const save = () => {
+  if (stale) return;
+  try {localStorage.setItem(KEY, JSON.stringify({sig, ans, notes, at, word, out: [...out], order: cards.map(c => c.order)})); kept = true} catch {kept = false}
+};
+async function start(again) {
+  hush();
+  ans = {}; notes = {}; word = {}; out = new Set(); at = 0; ret = false; sig = 0;
+  for (let t = JSON.stringify(R), j = 0; j < t.length; j++) sig = sig * 31 + t.charCodeAt(j) | 0;
+  let old = null;
+  try {old = again ? null : JSON.parse(localStorage.getItem(KEY))} catch {}
+  if (old?.sig !== sig) old = null; // the words or pictures changed: a new round
+  cards = R.cards.map((c, n) => {
+    const o = Object.keys(c.options);
+    if (!c.many && !c.ordered && !c.scale) for (let j = o.length - 1; j > 0; j--) {const r = Math.floor(Math.random() * (j + 1)); [o[j], o[r]] = [o[r], o[j]]}
+    return {...c, order: old ? old.order[n] : o};
+  });
+  if (old) {({ans, notes, at, word} = old); out = new Set(old.out)}
+  await Promise.all(R.cards.flatMap(c => [c, ...Object.values(c.options)]).filter(x => x.image && !size[x.image]).map(async x => {
+    const m = new Image(); m.src = x.image;
+    try {await m.decode()} catch {}
+    const w = m.naturalWidth || 800, h = m.naturalHeight || 450, k = x.image.startsWith('data:image/svg') ? 1600 / Math.max(w, h) : 1;
+    size[x.image] = [w * k, h * k];
+  }));
+  draw();
+}
+
+/* --- cards ------------------------------------------------------------------------ */
+const picture = (x, label, fn) => {
+  const p = el('button', {type: 'button', className: 'pic', onclick: late(fn), ariaLabel: label}, el('img', {src: x.image, alt: x.alt || '', draggable: false}));
+  p.size = size[x.image];
+  if (x.mark) {const m = el('i', {className: 'mark'}); ['left', 'top', 'width', 'height'].forEach((s, i) => m.style[s] = x.mark[i] + '%'); p.append(m)}
+  return p;
+};
+const images = c => c.image ? [c] : c.order.map(id => c.options[id]).filter(o => o.image);
+// Of all ways to arrange the pictures, take the one that shows them largest.
+const fit = new ResizeObserver(([{target: s}]) => {
+  const pics = [...s.querySelectorAll('.pic')], n = pics.length, g = parseFloat(getComputedStyle(s).gap), W = s.clientWidth, H = s.clientHeight;
+  const t = s.querySelector('.take'), below = t ? parseFloat(getComputedStyle(t).minHeight) + 8 : 0;
+  let best;
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c), w = (W - g * (c - 1)) / c - (c < n ? 66 : 0), h = (H - g * (r - 1)) / r - (c < n ? 0 : below);
+    const f = pics.map(p => Math.max(0, Math.min(w / p.size[0], h / p.size[1], 1))), a = f.reduce((t, x, i) => t + x * x * pics[i].size[0] * pics[i].size[1], 0);
+    if (!best || a > best.a) best = {a, c, f};
+  }
+  s.classList.toggle('stack', best.c < n);
+  s.style.gridTemplateColumns = `repeat(${best.c},minmax(0,1fr))`;
+  pics.forEach((p, i) => {p.style.width = p.size[0] * best.f[i] + 'px'; p.style.height = p.size[1] * best.f[i] + 'px'});
+});
+const scale = c => el('div', {className: 'row scale'}, c.order.map((id, i) => press(stands(btn(i + 1, c.options[id].show, () => choose(i)), id), ans[c.id]?.pick === id)));
+
+function draw(seen) {
+  const st = history.state;
+  if (!seen && !(st?.at === at && !st.big)) st?.at === undefined || st.big ? history.replaceState({at, from: st?.from}, '') : history.pushState({at, from: st.at}, '');
+  hush();
+  if (big.open) big.close();
+  app.replaceChildren(); scrollTo(0, 0); shownAt = performance.now(); save();
+  if (at >= cards.length) return end();
+  const c = cards[at], was = ans[c.id], im = images(c), pairs = im.length > 1;
+  sel = new Set(c.many && was ? was.pick : []);
+  app.className = im.length ? 'pics' : 'text';
+  const h = el('h1', {textContent: c.finding || c.ask, tabIndex: -1});
+  app.append(
+    el('div', {className: 'bar', ariaHidden: 'true'}, cards.map((x, i) => el('i', {className: (ans[x.id] ? 'd ' : '') + (i === at ? 'c' : '')}))),
+    el('div', {className: 'top'}, el('span', {textContent: `${at + 1} of ${cards.length}`}), el('span', {className: 'name'}, kept ? R.skill : 'This browser keeps nothing: do not reload. ' + R.skill, el('span', {className: 'for', textContent: ': ' + R.for})),
+      el('button', {type: 'button', className: 'plain', onclick: late(() => {at = cards.length; ret = false; draw()})}, el('kbd', {ariaHidden: 'true', textContent: 'E'}), 'End here')),
+    el('p', {className: 'req', textContent: c.request ? 'You: ' + c.request : c.about}), h);
+  if (notes[c.id]) app.append(el('p', {className: 'note', textContent: 'Your comment: ' + notes[c.id]}));
+  if (im.length) {
+    const s = el('div', {className: 'stage'}, im.map((x, i) => {
+      const p = picture(x, pairs ? `Look closer at ${i + 1}` : 'Look closer', () => look(i));
+      if (!pairs) return el('div', {className: 'cell'}, p);
+      const b = stands(btn(i + 1, 'Pick', () => choose(i), 'take'), c.order[i]);
+      b.firstChild.className = 'keep'; b.setAttribute('aria-label', `Pick ${i + 1}`);
+      return el('div', {className: 'cell'}, stands(p, c.order[i]), b);
+    }));
+    app.append(s); fit.disconnect(); fit.observe(s);
+  }
+  const dock = el('div', {className: 'dock'}), say = btn('C', notes[c.id] ? 'Edit comment' : 'Comment', comment);
+  if (c.scale) dock.append(el('div', {className: 'ask'}, el('span', {textContent: c.ask}), say), scale(c));
+  else {
+    if (!pairs) {
+      const box = el('div', {className: 'opts' + (c.many ? ' list' : '')});
+      box.style.setProperty('--n', c.order.length);
+      c.order.forEach((id, i) => box.append(stands(el('button', {type: 'button', className: 'opt', onclick: late(() => choose(i))}, el('kbd', {ariaHidden: 'true', textContent: i + 1}), c.many ? el('span', {className: 'box'}) : null, el('div', {className: 'show', textContent: c.options[id].show})), id)));
+      app.append(box);
+    }
+    dock.append(el('div', {className: 'row tools'}, pairs ? btn('space', 'Compare', () => look(0)) : null, c.many ? btn('↵', '', () => commit([...sel]), 'done') : null, say));
+  }
+  dock.append(el('div', {className: 'row nav'}, btn('←', 'Back', back, at ? '' : 'gone'),
+    c.many ? null : c.scale ? stands(btn('N', 'Not true', neither), '=none')
+      : [stands(btn('S', 'No difference', () => commit('=same')), '=same'), stands(btn('N', c.order.length > 2 ? 'None' : 'Neither', neither), '=none')],
+    btn('→', '', next, 'fwd')));
+  app.append(dock); paint(); h.focus({preventScroll: true});
+}
+function paint() {
+  const d = app.querySelector('.done'), was = ans[cards[at].id];
+  app.querySelectorAll('[data-pick]').forEach(b => press(b, cards[at].many ? sel.has(b.dataset.pick) : was?.pick === b.dataset.pick));
+  app.querySelector('.fwd span').textContent = ret ? 'To the rules' : was ? 'Next' : 'Skip';
+  if (d) {d.lastChild.textContent = sel.size ? 'Done' : 'None of these'; d.classList.toggle('main', !!sel.size)}
+}
+function choose(i) {
+  const c = cards[at], id = c.order[i];
+  if (!id) return;
+  if (!c.many) return commit(id);
+  sel.has(id) ? sel.delete(id) : sel.add(id);
+  out.delete(c.id + '/' + id);
+  if (sel.size) ans[c.id] = {pick: [...sel], note: ''}; else delete ans[c.id];
+  save(); paint();
+}
+function commit(pick, note = '') {
+  const c = cards[at], own = c.id + '/=none';
+  if (!c.many && ans[c.id]?.pick !== pick) for (const k of [...out]) if (k.startsWith(c.id + '/')) out.delete(k);
+  if (ans[c.id]?.note !== note && word[own] !== note) delete word[own];
+  ans[c.id] = {pick, note}; next();
+}
+function next() {at = ret ? cards.length : Math.min(at + 1, cards.length); ret = false; draw()}
+function back() {
+  if (!at) return;
+  at--; ret = false;
+  const own = history.state?.from === at && !history.state.big && !closing;
+  if (own) {closing = true; history.back()}
+  draw(own);
+}
+
+/* --- writing and speaking ---------------------------------------------------------- */
+// What you type or say counts at once, so Back, Skip, End or a reload cannot lose it.
+const tell = t => {const s = $('.write .state'); if (s) s.textContent = t};
+function write({kind, label, value, put, undo, ok}) {
+  const open = $('.write');
+  if (open?.kind === kind) return $('#words').focus();
+  open?.remove(); app.querySelector(':scope>.note')?.remove();
+  const area = el('textarea', {id: 'words', ariaLabel: label, rows: 1, value, maxLength: 1000, autocomplete: 'off', enterKeyHint: 'done'}), text = () => area.value.replace(/\s+/g, ' ').trim().slice(0, 1000);
+  area.oninput = () => put(text());
+  area.onkeydown = e => {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {e.preventDefault(); settle(() => ok(text()))}
+    if (e.key === 'Escape') {if (hearing) {hush(); tell('')} else {undo(); draw()}}
+  };
+  const box = el('div', {className: 'write'}, el('label', {htmlFor: 'words', textContent: label}), area, mic(area), btn('↵', 'OK', () => ok(text()), 'main'), hint());
+  box.kind = kind; $('h1').after(box); scrollTo(0, 0); area.focus(); area.setSelectionRange(value.length, value.length);
+}
+function comment() {
+  const id = cards[at].id, before = notes[id], put = t => {if (t) notes[id] = t; else delete notes[id]; save()};
+  write({kind: 'comment', label: 'Your comment. It goes along with your answer.', value: before || '', put, undo: () => put(before), ok: t => {put(t); draw()}});
+}
+function neither() {
+  const c = cards[at], k = c.id + '/=none', before = ans[c.id], worded = word[k], left = out.has(k), mine = before?.pick === '=none';
+  const put = (a, w, o) => {if (a) ans[c.id] = a; else delete ans[c.id]; if (w) word[k] = w; else delete word[k]; o ? out.add(k) : out.delete(k); save(); paint()};
+  if (!mine) put({pick: '=none', note: ''}); // pressing it is the answer; the words are optional
+  write({kind: 'own', label: c.scale ? 'What is not true about it? You can leave this empty.' : 'What would be right? Your words become the rule. Leave it empty to get new options.',
+    value: mine && before.note ? worded || before.note : '', put: note => put({pick: '=none', note}), undo: () => put(before, worded, left), ok: t => commit('=none', t)});
+}
+// Browsers give a page the microphone only on a safe address: this computer is one, a phone
+// on the same Wi-Fi is not. There, the keyboard has its own microphone key.
+const Speech = isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const base = l => l.split('-')[0], naming = l => {try {return new Intl.DisplayNames([l], {type: 'language'}).of(base(l))} catch {return l}};
+const langs = [...navigator.languages, ...'cs-CZ da-DK de-DE en-US es-ES fi-FI fr-FR hu-HU it-IT nl-NL nb-NO pl-PL pt-BR ro-RO sv-SE tr-TR uk-UA hi-IN ja-JP ko-KR zh-CN'.split(' ')].filter((l, i, a) => a.findIndex(x => base(x) === base(l)) === i);
+let lang = langs[0], hearing = null; // hearing: {r, b, then, timer} while the microphone is on
+try {const l = localStorage.getItem('picks/language'); if (langs.includes(l)) lang = l} catch {}
+function idle() {
+  const h = hearing;
+  hearing = null; clearTimeout(h.timer);
+  h.r.onstart = h.r.onresult = h.r.onerror = h.r.onend = null;
+  press(h.b, false); h.b.setAttribute('aria-label', 'Speak');
+  h.then?.();
+}
+// Off at once. What is in the field stays, anything later is dropped.
+function hush() {if (hearing) {const {r} = hearing; hearing.then = null; idle(); r.abort()}}
+// Off when the last words have arrived, and only then go on.
+function settle(then) {
+  if (!hearing) return then();
+  const h = hearing;
+  if (h.then) return;
+  h.then = then; tell('One moment…'); h.r.stop();
+  h.timer = setTimeout(() => {if (hearing === h) {idle(); h.r.abort()}}, 1500);
+}
+function mic(area) {
+  if (!Speech) return null;
+  const b = el('button', {type: 'button', className: 'b mic', title: 'Speak', ariaLabel: 'Speak', onclick: e => {
+    if (e.detail && early()) return;
+    if (hearing) return settle(() => {tell(''); area.focus()});
+    const r = new Speech(), before = area.value.trim();
+    Object.assign(r, {lang, continuous: true, interimResults: true});
+    r.onstart = () => tell('Listening…');
+    r.onresult = e => {
+      const heard = Array.from(e.results, x => x[0].transcript.trim()).filter(Boolean);
+      if (!heard.length) return tell('Heard you, but the browser sent back no words.');
+      if (!hearing.then) tell('Listening…');
+      area.value = [before, ...heard].filter(Boolean).join(' '); area.oninput();
+    };
+    r.onerror = e => {if (e.error !== 'aborted') tell({'no-speech': 'Nothing heard.', 'not-allowed': 'The browser did not allow the microphone.', 'service-not-allowed': 'No speech service. In Safari, turn on Dictation in the system settings.', 'audio-capture': 'No microphone found.', network: 'The speech service cannot be reached.', 'language-not-supported': 'This browser does not know that language.'}[e.error] || 'Speech did not work: ' + e.error)};
+    r.onend = () => {if (!hearing.then && $('.write .state')?.textContent === 'Listening…') tell('Stopped. Press the microphone to go on.'); idle()};
+    hearing = {r, b}; press(b, true); b.setAttribute('aria-label', 'Stop'); tell('Waiting for the microphone…');
+    try {r.start()} catch (x) {idle(); return tell('Speech did not work: ' + x.message)}
+    if (!coarse) area.focus(); // Enter finishes, typing takes over
+  }});
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
+  area.addEventListener('beforeinput', () => {if (hearing) {hush(); tell('')}}); // typing takes over
+  return b;
+}
+function hint() {
+  if (!Speech) return el('p', {className: 'hint', textContent: coarse ? 'To speak, use the microphone key on your keyboard.' : 'To speak, use the dictation of your computer. ' + (isSecureContext ? 'Chrome, Edge and Safari also have a microphone here.' : 'Here the browser gives this page no microphone.')});
+  const pick = el('select', {ariaLabel: 'Language you speak', onchange: e => {hush(); lang = e.target.value; try {localStorage.setItem('picks/language', lang)} catch {}}}, langs.map(l => el('option', {value: l, textContent: naming(l), selected: l === lang})));
+  return el('p', {className: 'hint'}, pick, el('span', {className: 'priv', textContent: 'Your browser may send your voice to Google, Microsoft or Apple.'}), el('span', {className: 'state', role: 'status'}));
+}
+
+/* --- look closer ------------------------------------------------------------------- */
+// The pictures lie on the same spot, so a tap shows what changes.
+let bi, zoom;
+function look(i) {
+  const c = cards[at], im = images(c), two = im.length > 1;
+  bi = i; zoom = false;
+  const pan = el('div', {id: 'pan', tabIndex: -1}, im.map(x => picture(x, two ? 'Show the other one' : 'Zoom in or out', () => two ? flip() : toggle())));
+  let t0 = null;
+  pan.ontouchstart = e => t0 = e.touches.length === 1 && !zoom && visualViewport.scale < 1.05 ? e.touches[0] : null;
+  pan.ontouchend = e => {
+    const t = e.changedTouches[0], dx = t0 ? t.clientX - t0.clientX : 0;
+    if (two && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(t.clientY - t0.clientY)) {e.preventDefault(); flip(dx < 0 ? 1 : -1)}
+    t0 = null;
+  };
+  big.replaceChildren(
+    el('div', {className: 'head'}, el('span', {textContent: two ? '' : c.finding || ''}), btn('esc', 'Close', () => big.close())), pan,
+    el('div', {className: 'dock'}, c.scale ? [el('div', {className: 'ask', textContent: c.ask}), scale(c)] : null,
+      el('div', {className: 'row'}, two ? el('div', {className: 'seg'}, im.map((x, j) => {const b = btn('', String(j + 1), () => {bi = j; show()}); b.setAttribute('aria-label', 'Show ' + (j + 1)); return b})) : null,
+        btn('Z', '', toggle, 'zoom'), two ? btn('↵', '', () => choose(bi), 'main pick') : null)));
+  hush(); shownAt = performance.now(); history.pushState({at, from: history.state?.from, big: true}, '');
+  big.showModal(); pan.focus(); show(); lay();
+}
+const flip = (d = 1) => {const n = images(cards[at]).length; bi = (bi + d + n) % n; show()};
+function show() {
+  big.querySelectorAll('.pic').forEach((p, j) => p.hidden = j !== bi);
+  big.querySelectorAll('.seg .b').forEach((b, j) => press(b, j === bi));
+  const p = big.querySelector('.pick span'), x = images(cards[at])[bi];
+  if (!p) return;
+  p.textContent = 'Pick ' + (bi + 1);
+  big.querySelector('.head span').textContent = `${bi + 1}: ${x.alt || ''}. ${coarse ? 'Tap the picture' : 'Click it or press space'} to switch.`;
+}
+function lay() {
+  const pan = $('#pan'), W = pan.clientWidth, H = pan.clientHeight, m = cards[at].mark;
+  big.querySelector('.zoom span').textContent = zoom ? 'Zoom out' : 'Zoom in';
+  pan.querySelectorAll('.pic').forEach(p => {
+    const a = W / p.size[0], b = H / p.size[1], f = Math.min(a, b), cover = Math.max(a, b) / f, k = f * (zoom ? cover > 1.5 ? cover : 2.2 : 1);
+    p.style.width = p.size[0] * k + 'px'; p.style.height = p.size[1] * k + 'px';
+  });
+  if (zoom) pan.scrollTo(pan.scrollWidth * (m ? (m[0] + m[2] / 2) / 100 : .5) - W / 2, pan.scrollHeight * (m ? (m[1] + m[3] / 2) / 100 : .5) - H / 2);
+}
+const toggle = () => {zoom = !zoom; lay()};
+addEventListener('resize', () => big.open && lay());
+// Closing takes its own step out of the history, without touching what is on screen.
+big.onclose = () => {shownAt = performance.now(); if (history.state?.big) {closing = true; history.back()}};
+addEventListener('popstate', ({state: t}) => {
+  if (!t || !cards) return;
+  if (closing) {closing = false; if (t.at !== at) history.pushState({at, from: t.at}, ''); return}
+  at = t.at; ret = false; draw(true);
+});
+// Answered in another tab: do not write over it, and show it when you come back here.
+addEventListener('storage', e => {if (cards && e.key === KEY && e.newValue?.startsWith(`{"sig":${sig},`)) {stale = true; hush()}});
+for (const t of ['focus', 'pointerdown', 'keydown']) addEventListener(t, () => stale && location.reload(), true);
+
+const SENT = 'Sent. You can close this page.';
+let sent = '';
+/* --- last page --------------------------------------------------------------------- */
+function end() {
+  app.className = 'end';
+  const into = [], own = [], wrong = [], left = [], zero = [], fresh = [], open = [];
+  const edit = (c, t = 'Change') => btn('', t, () => {at = cards.indexOf(c); ret = true; draw()});
+  const from = (t, o) => el('span', {className: 'from'}, o?.image ? el('img', {src: o.image, alt: ''}) : null, el('span', {textContent: t}));
+  const said = c => notes[c.id] ? el('p', {className: 'note', textContent: 'Your comment: ' + notes[c.id]}) : null;
+  const row = (c, k, text, small, o, last = true) => {
+    const cb = el('input', {type: 'checkbox', checked: !out.has(k), ariaLabel: 'Use this rule', onchange: () => {cb.checked ? out.delete(k) : out.add(k); say()}});
+    const r = el('span', {className: 'q', contentEditable: 'true', spellcheck: false, textContent: word[k] || text,
+      onkeydown: e => {if (e.key === 'Enter') {e.preventDefault(); r.blur()}},
+      oninput: () => {word[k] = r.innerText.replace(/\s+/g, ' ').trim(); say()}, onblur: () => {if (!word[k]) r.textContent = text}});
+    r.setAttribute('role', 'textbox'); r.setAttribute('aria-label', 'Rule, editable');
+    return el('li', {}, cb, r, last ? said(c) : null, el('span'), from(small, o), edit(c));
+  };
+  const plain = (c, t, b) => el('li', {}, el('span'), el('span', {className: 'q', textContent: c.finding || c.ask}), said(c), el('span'), from(t || c.request || c.about, c), edit(c, b));
+  const chose = (c, id) => {const o = c.options[id]; return c.scale ? `${o.show}: ${c.finding}` : 'You picked: ' + (o.alt || (o.show || 'this one').replace(/\s*\n\s*/g, ' / '))};
+  for (const c of cards) {
+    const a = ans[c.id];
+    if (!a) open.push(plain(c, '', 'Answer'));
+    else if (c.many) {
+      const ids = c.order.filter(x => a.pick.includes(x));
+      ids.forEach((id, i) => into.push(row(c, c.id + '/' + id, c.options[id].rule, chose(c, id), null, i === ids.length - 1)));
+      if (!ids.length) zero.push(plain(c));
+    }
+    else if (a.pick === '=same') left.push(plain(c));
+    else if (a.pick === '=none') c.scale ? wrong.push(plain(c, a.note)) : a.note ? own.push(row(c, c.id + '/=none', a.note, c.request || c.about)) : fresh.push(plain(c));
+    else into.push(row(c, c.id + '/' + a.pick, c.options[a.pick].rule, chose(c, a.pick), c.scale ? c : c.options[a.pick]));
+  }
+  // The text that leaves the page: readable on its own, one line per answer.
+  const text = () => {
+    const L = [`Picks for ${R.skill}, round ${R.round}`], rule = (k, t) => out.has(k) ? 'but leave it out' : JSON.stringify(word[k] || t);
+    for (const c of cards) {
+      const a = ans[c.id];
+      if (!a) L.push(`- ${c.id}: not answered`);
+      else if (c.many) for (const id of c.order) L.push(`- ${c.id}, ${id}: ${a.pick.includes(id) ? 'yes, ' + rule(c.id + '/' + id, c.options[id].rule) : 'no'}`);
+      else if (a.pick === '=same') L.push(`- ${c.id}: no difference`);
+      else if (a.pick === '=none') L.push(c.scale ? `- ${c.id}: not true` + (a.note ? ', ' + JSON.stringify(a.note) : '') : `- ${c.id}: none of them` + (a.note ? ', ' + rule(c.id + '/=none', a.note) : ''));
+      else L.push(`- ${c.id}: ${a.pick}, ${rule(c.id + '/' + a.pick, c.options[a.pick].rule)}`);
+      if (notes[c.id]) L.push(`- ${c.id}, comment: ${JSON.stringify(notes[c.id])}`);
+    }
+    return L.join('\n');
+  };
+  const pre = el('pre'), more = el('details', {open: !coarse}, el('summary', {textContent: served ? 'What gets sent' : 'What gets copied'}), pre), status = el('p', {className: 'sub', role: 'status'});
+  const main = btn('↵', served ? 'Send' : 'Copy for the chat', () => end.go(), 'main'), say = () => {
+    pre.textContent = text(); save();
+    main.disabled = !!sent;
+    status.textContent = !sent ? '' : sent === text() ? SENT : 'Already sent. Tell the agent in the chat what you changed since.';
+  };
+  const copy = async () => {try {await navigator.clipboard.writeText(text()); return true} catch {more.open = true; getSelection().selectAllChildren(pre); return document.execCommand('copy')}};
+  end.go = async () => {
+    if (sent) return;
+    say();
+    if (served) {
+      const now = sent = text(); // from here on nothing can be sent twice
+      say(); status.textContent = 'Sending…';
+      try {if (!(await fetch(location.pathname, {method: 'POST', body: now, signal: AbortSignal.timeout(8000)})).ok) throw 0; say()} catch {
+        sent = ''; say();
+        status.textContent = 'Could not send. Is the computer awake? You can try again. ' + (await copy() ? 'Your picks are copied instead.' : 'Or copy the text above.');
+      }
+      return;
+    }
+    status.textContent = await copy() ? 'Copied. Paste it into the chat.' : 'Copy the selected text above.';
+  };
+  const h = el('h1', {textContent: 'What goes into ' + R.skill, tabIndex: -1});
+  app.append(h, el('p', {className: 'sub', textContent: 'Untick a rule to leave it out. To reword it, select its text.'}));
+  for (const [t, rows] of [['Not answered', open], ['Rules from your picks', into], ['In your own words', own], ['Not true: the agent looks into why it came up', wrong], ['No difference to you: stays as it is', left], ['You ticked none: nothing is added', zero], ['Nothing good yet: new options next time', fresh]])
+    if (rows.length) app.append(el('h2', {textContent: t}), el('ul', {}, rows));
+  app.append(more, el('div', {className: 'dock send'}, status, el('div', {className: 'row'}, main),
+    el('div', {className: 'row nav'}, btn('←', 'Back', back), btn('', 'Start over', b => {const l = b.lastChild, q = 'Erase all answers?'; if (l.textContent === q) start(true); else l.textContent = q}))));
+  say(); h.focus({preventScroll: true});
+}
+
+/* --- keys -------------------------------------------------------------------------- */
+addEventListener('keydown', e => {
+  if (!cards || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.target.isContentEditable || e.target.matches('textarea,select') || $('#qr')?.open) return;
+  const k = e.key.toLowerCase(), c = cards[at], go = f => {e.preventDefault(); settle(f)}, onBtn = e.target.matches('button,summary,input');
+  if (big.open) {
+    const two = images(c).length > 1;
+    if (k === ' ') return go(() => two ? flip() : toggle());
+    if (k === 'z') return go(toggle);
+    if (two && (k === 'arrowleft' || k === 'arrowright')) return go(() => flip(k === 'arrowleft' ? -1 : 1));
+    if (two && k === 'enter' && !e.target.matches('.head .b,.seg .b,.zoom')) return go(() => choose(bi));
+    if (/^[1-9]$/.test(k)) go(() => {if (c.scale) choose(+k - 1); else if (images(c)[k - 1]) {bi = k - 1; show()}});
+    return;
+  }
+  if (k !== 'arrowleft' && k !== 'arrowright' && early()) return;
+  if (k === 'arrowleft') return go(back);
+  if (!c) {if (k === 'enter' && !onBtn) go(end.go); return}
+  if (k === 'arrowright') return go(next);
+  if (/^[1-9]$/.test(k)) return go(() => choose(+k - 1));
+  if (k === 'c') return go(comment);
+  if (k === 'e') return go(() => {at = cards.length; ret = false; draw()});
+  if (k === ' ' && images(c).length && !onBtn) return go(() => look(0));
+  if (k === 'enter' && !onBtn) {if (c.many) go(() => commit([...sel])); else if (ans[c.id]) go(next); return}
+  if (c.many) return;
+  if (k === 's' && !c.scale) go(() => commit('=same'));
+  if (k === 'n') go(neither);
+});
+document.title = 'Quick picks: ' + R.skill;
+start().then(() => $('#qr')?.showModal());
+</script>
+</html>

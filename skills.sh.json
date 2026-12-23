@@ -25,9 +25,10 @@
     },
     {
       "title": "Author and ship",
-      "description": "Eval-first authoring for any repo, and a deliberate, verified path to the skills.sh catalogue.",
+      "description": "Eval-first authoring for any repo, a quick round of pictures or texts to choose from when only you can decide, and a deliberate, verified path to the skills.sh catalogue.",
       "skills": [
         "add-skill",
+        "quick-picks",
         "publish-repo"
       ]
     },

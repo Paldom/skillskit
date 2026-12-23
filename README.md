@@ -16,7 +16,7 @@ first, one gate, installable in 70+ agents through skills.sh.**
 </p>
 
 skillskit is for people who write Agent Skills and want proof that a skill is
-loaded when it should be and beats having no skill. It gives you six skills:
+loaded when it should be and beats having no skill. It gives you eight skills:
 they scaffold the repository, write trigger evals before the skill body,
 validate every `SKILL.md`, and publish deliberately.
 
@@ -60,7 +60,7 @@ Then drop your research into a folder and say **"turn this research pack into a
 skill"** — or invoke any skill directly with `/<skill-name>`.
 
 Working inside this checkout? Codex and other Agent-Skills-standard agents
-discover the same six skills via the repo's `.agents/skills/` — no install
+discover the same eight skills via the repo's `.agents/skills/` — no install
 needed.
 
 ## Demo
@@ -77,6 +77,7 @@ needed.
 | [skill-from-research](skills/skill-from-research/) | Turns a research pack (reports, notes, transcripts) into installable skills — inventories the pack and holds a researchkit run to its contract, verifies each cited claim against its archived source, authors each skill eval-first. Reads a brainkit workspace's packs when given one. |
 | [create-skill-repo](skills/create-skill-repo/) | Scaffolds a complete skills project — the GitHub repository (OSS hygiene, CI with a skills.sh consumer job, validator, live-eval harness, hooks, manifests, a goal prompt) and, with brainkit, a private brain beside it that holds the research and keeps the repository current. The scaffold stays uncommitted for your review. |
 | [add-skill](skills/add-skill/) | Authors or improves a single skill in any repository via the eval-first workflow — trigger evals before the body, validated before done, then measured against a real agent: does it get loaded, and does it beat no skill. |
+| [quick-picks](skills/quick-picks/) | *Optional.* When only you can decide — which of two pictures, what tone, which findings matter — it asks on a page for computer or phone, one tap per card, and turns your answers into rules for the skill. |
 | [publish-repo](skills/publish-repo/) | Publishes a skills repository to skills.sh deliberately — pre-flight gates, visibility flip, protections, a versioned `gh skill` release, and consumer-style verification. |
 | [evolve-skill](skills/evolve-skill/) | Improves an existing skill from a reproduced failure — one small edit, measured against the committed version side by side, accepted or rejected by a gate that never commits. |
 | [upgrade-repo](skills/upgrade-repo/) | Carries later skillskit improvements back into a repo scaffolded by an older version — refreshes the validator, eval runner, hooks and docs, and reports the customized files to merge by hand. |
@@ -126,6 +127,25 @@ and stops wherever the move is yours. The steps, each also usable on its own:
 
 Full walkthrough: [docs/guide.md](docs/guide.md).
 
+## Choose by eye (optional)
+
+Some choices in a skill have no right answer a test could find. Type
+`/quick-picks <skill>` whenever you want to make them yourself:
+
+![Four phone screens, light and dark: two cards with two pictures and a Pick button each, a finding rated from not relevant to very relevant with a comment, and the last page with the rules](assets/quick-picks.png)
+
+- **Two pictures, one tap.** Or a finding to rate, or texts. Tap a picture to
+  see both large on the same spot.
+- **A comment on any card**, typed or spoken.
+- **On your phone:** say so and scan the code. The page stays on your own Wi-Fi, but it is
+  not encrypted.
+- **Your answers become rules** in the skill. Each option shows its rule on the
+  last page, where you can reword it or leave it out.
+
+A pick is your decision, not a measurement: the skill's changes are labelled
+that way. For a skill that already works, the old and new version still run side by
+side, to see whether any test case got worse.
+
 ## Works with researchkit and brainkit
 
 ```mermaid
@@ -166,7 +186,7 @@ research pack ──▶ /skill-from-research ──▶ validated skills ──�
 ## Repository structure
 
 ```
-skills/                        # the six distributed skills (this is what installs)
+skills/                        # the eight distributed skills (this is what installs)
   create-skill-repo/assets/template/   # the complete repo scaffold, shipped inside the skill
 docs/                          # flow guide, authoring rulebook, eval methodology, deploying
 scripts/                       # validator and lexical evals (hooks, CI); live_evals.py (real agent, local)
