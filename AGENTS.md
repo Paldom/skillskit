@@ -24,7 +24,9 @@ distributed via the plugin manifest in `.claude-plugin/`.
 - **Measured, not assumed**: a skill is done when `scripts/live_evals.py` has
   recorded that it is loaded when it should be (`route`) and that it beats no skill
   (`lift`). An existing skill changes only through `compare` — reproduce the
-  failure as a case, one kind of edit, keep it on `ACCEPT`. Never open the sealed
+  failure as a case, one kind of edit, keep it on `ACCEPT`. One exception: a choice
+  the owner made in a `/quick-picks` round stays when `compare` finds no existing case worse,
+  labelled "owner's choice, not measured". Never open the sealed
   holdout, never delete an eval case or an `evidence.jsonl` line to get a better
   verdict, never rerun a gate hoping for one.
 - Frontmatter `description` is a **single line** (multi-line silently disables the
@@ -95,6 +97,8 @@ distributed via the plugin manifest in `.claude-plugin/`.
   workspace `brainkit setup` made. Test it only with a temp `BRAINKIT_CONFIG_DIR`,
   `--brain-dir` under a temp folder and `--no-timer` — never against `~/brains`
   or this machine's timer.
+  `quick-picks` (`skills/quick-picks/`) asks the owner to choose between results in
+  the browser. After a change to its page run `make page` (local, needs a Chromium).
   The `evolve-skill` skill (`skills/evolve-skill/`) changes an existing skill
   behind the `compare` gate; its `scripts/live_evals.py` and `references/evals.md`
   are synced copies — edit `scripts/` and `docs/`, then `check_sync.py --fix`.

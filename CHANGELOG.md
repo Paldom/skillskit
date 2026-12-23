@@ -7,6 +7,42 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+Some choices in a skill are only its owner's, and no test can make them: which of
+two pictures is better, what tone, which findings matter. Until now the agent
+guessed, or asked in long messages. This adds a quick way to ask.
+
+### Added
+- **`quick-picks`** (optional, started by hand): `/quick-picks <skill>` asks up to
+  a handful of cards on one page, one tap or key each. Most compare two pictures,
+  always both on one screen and switchable on the same spot; some rate how relevant
+  a finding is, with the place marked in the picture; some are texts. Every option
+  carries the rule it stands for, so the answers go into the skill without guessing,
+  and the last page lets the owner reword a rule or leave it out.
+- A comment on any card, typed or spoken. On a computer the browser turns speech
+  into text (it may send the voice to Google, Microsoft or Apple; the page says so);
+  on a phone the keyboard's own microphone key does.
+- `--phone`: a code to scan, and the page works on the phone over your own Wi-Fi.
+  It has a random address, is not encrypted, takes only answers to that round, and
+  stops when they arrive or after an hour. `--file` serves nothing: copy and paste.
+- The page is greys only, in light and dark, so nothing competes with the pictures.
+- `make page`: a click test of that page in a real browser (local only).
+- Measured (`lift`, claude-opus-5-6, 3 cases, 5 runs each): 15 of 15 with the skill,
+  0 of 15 without. What the zero means: asked to let the owner choose between
+  pictures, the agent alone made whole styles instead of pairs that differ in one
+  thing, or built the choice into the skill unasked; asked for ratings, it asked in
+  the chat, which works but is not what the case checks; given the answers, it got
+  the rule right and kept no record of what was decided.
+- Known limits: speech was tested with a stand-in and, in real Chrome, up to the
+  reply of the speech service, not with a person speaking. The page was looked at in
+  Safari on a simulated iPhone, not on a real phone, and not on Android.
+
+### Changed
+- `AGENTS.md`: a choice the owner made in a round may stay in an existing skill when
+  `compare` finds no existing case worse, labelled "owner's choice, not measured". The gate
+  itself is unchanged, and such a choice never counts as a measured gain.
+
 ## [0.4.0] - 2026-12-08
 
 A set of skills that is one flow now gets a single entry point. Until this
@@ -533,6 +569,7 @@ self-check.
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.5.0]: https://github.com/Paldom/skillskit/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Paldom/skillskit/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Paldom/skillskit/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Paldom/skillskit/releases/tag/v0.3.0
