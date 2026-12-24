@@ -320,6 +320,19 @@ def parse_frontmatter(path: Path, text: str):
     return fields, len(fm_lines), body_lines
 
 
+def manual_in_codex(text: str) -> bool:
+    """Does this agents/openai.yaml set `policy: allow_implicit_invocation: false`?"""
+    inside = False
+    for line in text.splitlines():
+        if re.match(r"policy:\s*\{[^}]*\ballow_implicit_invocation:\s*false\s*[,}]", line):
+            return True
+        if re.match(r"[^\s#]", line):
+            inside = re.match(r"policy:\s*(#.*)?$", line) is not None
+        elif inside and re.match(r"\s+allow_implicit_invocation:\s*false\s*(#.*)?$", line):
+            return True
+    return False
+
+
 def check_skill_md(path: Path, distributed: bool) -> None:
     if path.name != "SKILL.md":
         err(
@@ -455,6 +468,21 @@ def check_skill_md(path: Path, distributed: bool) -> None:
                         path,
                         'consider a negative trigger ("Not for ...") if any sibling skill could swallow its prompts',
                     )
+
+    # Codex does not read `disable-model-invocation`: it lists the skill and may start
+    # it by itself. Its own switch is a file. Only shipped skills reach Codex.
+    if distributed and user_invoked:
+        try:
+            switch = (path.parent / "agents" / "openai.yaml").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            switch = ""
+        if not manual_in_codex(switch):
+            warn(
+                path,
+                "is manual-only for Claude Code but not for Codex, which ignores "
+                "`disable-model-invocation` — add agents/openai.yaml with `policy:` and, "
+                "indented under it, `allow_implicit_invocation: false`",
+            )
 
     compat = fields.get("compatibility")
     if compat and len(split_scalar(compat["raw"])[0]) > MAX_COMPATIBILITY_LEN:

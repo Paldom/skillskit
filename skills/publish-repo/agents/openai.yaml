@@ -1,0 +1,3 @@
+# Codex ignores `disable-model-invocation`. This is its own switch: started by hand only.
+policy:
+  allow_implicit_invocation: false

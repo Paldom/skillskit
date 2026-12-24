@@ -222,6 +222,46 @@ def test_quoted_eval_prompt_is_flagged() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_a_manual_only_skill_is_manual_in_codex_too() -> None:
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        skill = tmp / "skills" / "ship-it" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        manual = "disable-model-invocation: true\n"
+        head = "---\nname: ship-it\ndescription: Ships it.\n"
+
+        def warned(front: str, switch: str | None, distributed: bool = True) -> bool:
+            V.warnings.clear()
+            skill.write_text(head + front + "---\n\n# ship-it\n", encoding="utf-8")
+            shutil.rmtree(skill.parent / "agents", ignore_errors=True)
+            if switch is not None:
+                (skill.parent / "agents").mkdir()
+                (skill.parent / "agents" / "openai.yaml").write_text(switch, encoding="utf-8")
+            V.check_skill_md(skill, distributed)
+            return any("not for Codex" in w for w in V.warnings)
+
+        off = "policy:\n  allow_implicit_invocation: false\n"
+        assert warned(manual, None), "Codex would start it by itself"
+        assert warned(manual, off.replace("false", "true"))
+        assert warned(manual, "allow_implicit_invocation: false\n"), "Codex reads it under policy"
+        assert not warned(manual, off)
+        assert not warned(
+            manual, "interface:\n  display_name: Ship it\npolicy:\n  # why\n" + off[8:]
+        )
+        assert not warned(manual, off.replace("\n", "\r\n"))
+        assert not warned(manual, "policy: {allow_implicit_invocation: false}\n")
+        assert warned(manual, "policy:\ninterface:\n  allow_implicit_invocation: false\n")
+        assert warned(manual, "policy:\n" + " \n" * 5000 + "  other: true\n"), "and it returns"
+        assert not warned("", None), "a skill the agent may start needs no switch"
+        assert not warned(manual, None, distributed=False), (
+            "a Claude Code dev skill never reaches Codex"
+        )
+    finally:
+        V.errors.clear()
+        V.warnings.clear()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_quality_checks_are_validated() -> None:
     """`checks` are what lift is graded on, so a malformed or self-answering one is caught."""
     tmp = Path(tempfile.mkdtemp())

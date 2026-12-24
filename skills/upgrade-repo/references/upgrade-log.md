@@ -14,6 +14,44 @@ repos and silently skips every existing one. Add the entry in the same change.
 
 ---
 
+## 2026-12-24 — a goal that can end, and "by hand only" in Codex too
+
+**Why.** Three things in the seeded goal prompt kept a run from ending well. It had
+no way out, so a session whose quota was gone, or whose check failed for a reason
+it could not fix, was sent back to work each time. What judges a `/goal` sees only
+the conversation and runs nothing, and the prompt never asked for the proof to be
+there. And `make check` fails a README without an icon while the prompt kept the
+pick for the owner: finish, or obey. It said to delete a skill that does not help,
+while nothing is committed. It also named a review skill (`/cross`) that is retired. Separately: Codex ignores `disable-model-invocation`, so a skill meant
+to be started by its user only could be started by Codex itself.
+
+**Managed:**
+
+- `scripts/validate_skills.py`, `scripts/test_validate_skills.py` — a warning for a
+  manual-only skill under `skills/` without Codex's own switch.
+- `scripts/live_evals.py`, `scripts/test_live_evals.py` — `compare` reports a
+  regression even when a new case cannot be graded (it used to answer "keep it,
+  unverified"), no longer takes a run lost to an error for a failed one, and holds the
+  neighbouring skills at their committed version, so a change to a file they share
+  does not reach the old side; `lift`
+  names each case with fewer passes with the skill, and what a passed run cost.
+- `docs/skill-authoring.md`, `docs/evals.md` — the above; what Codex and Claude Code
+  leave out of the skill list, so why the name has to say the job.
+- `.claude/skills/add-skill/SKILL.md` — `/advise-max` in place of `/cross`.
+
+**Manual:**
+
+1. Each skill under `skills/` with `disable-model-invocation: true` (`make check`
+   names them): add `agents/openai.yaml` beside its `SKILL.md`, with `policy:` and,
+   indented under it, `allow_implicit_invocation: false`.
+2. `.local/PROMPT.md` is personal and was created once. Keep its idea and its
+   sources line, and take everything from `Method` on from the template's
+   `.local/PROMPT.md`. It is shorter than before, so the idea has more room.
+
+**Not carried over** (new repos only): nothing.
+
+---
+
 ## 2026-12-08 — a set of skills that is one flow gets an entry skill
 
 **Why.** The kit only ever said "one purpose per skill; split". A user of the
@@ -47,8 +85,8 @@ request (0 of 5 before).
 1. `AGENTS.md` — add the "Skills that are the steps of one job get an entry
    skill" bullet from the template's conventions list.
 2. `.local/PROMPT.md` is personal and was created once. Replace its step about
-   `docs/setup-prompt.md` with the template's step 9, and the matching
-   Definition-of-Done line.
+   `docs/setup-prompt.md` with what the template says about an entry skill, and
+   the matching line of its Done list.
 3. If the repo ships `docs/setup-prompt.md` for a set that is one flow: build
    the entry skill with `/add-skill` (eval-first, `"orchestrates"` declared),
    measure it with `python3 scripts/live_evals.py lift --skill <entry>`, and

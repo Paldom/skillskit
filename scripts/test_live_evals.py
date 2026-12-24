@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -330,6 +331,40 @@ def test_lift_never_drops_a_run_to_flatter_the_skill() -> None:
     assert verdict_of([cell(None), cell(None), cell(False)], [cell(True)] * 3)[0] == "INCONCLUSIVE"
 
 
+def test_lift_shows_what_the_total_hides() -> None:
+    # Two cases gained, one lost: the total says HELPS, and the lost one is named.
+    cases = [{"prompt": "won"}, {"prompt": "won too"}, {"prompt": "lost"}, {"prompt": "flip"}]
+    bad, good = [cell(False)] * 5, [cell(True)] * 5
+    results = {
+        ("none", 0): bad, ("forced", 0): good, ("none", 1): bad, ("forced", 1): good,
+        ("none", 2): good, ("forced", 2): [cell(True)] * 2 + [cell(False)] * 3,
+        ("none", 3): good, ("forced", 3): [cell(True)] * 4 + [cell(False)],
+    }  # fmt: skip
+    tally = L.tally_lift(("none", "forced"), cases, results)
+    assert L.lift_verdict(tally)[0] == "HELPS"
+    assert L.worse_cases(tally) == [2], "one run of slack: identical runs flip"
+    leaked = [dict(c, copy_through=c["prompt"] == "lost") for c in cases]
+    assert L.worse_cases(L.tally_lift(("none", "forced"), leaked, results)) == [], (
+        "not in the total"
+    )
+    # A run lost to an error is not a run lost by the skill.
+    assert L.dropped((2, 5), (5, 5)) and not L.dropped((4, 5), (5, 5))
+    assert not L.dropped((3, 3), (5, 5)) and not L.dropped((3, 4), (5, 5))
+    assert L.dropped((2, 4), (5, 5)) and not L.dropped((0, 0), (5, 5))
+    # A dearer arm can still be the cheaper one per run that did the job.
+    paid = {
+        ("none", 0): [dict(cell(i == 0), cost=1.0) for i in range(5)],
+        ("forced", 0): [dict(cell(True), cost=2.0) for _ in range(5)],
+    }
+    tally = L.tally_lift(("none", "forced"), [{"prompt": "p"}], paid)
+    assert L.cost_line(tally) == "cost per passed run: none $5.00 (1 of 5), forced $2.00 (5 of 5)"
+    # The baseline that found the skill scores as a pass, but it solved nothing.
+    paid[("none", 0)] = [dict(cell(False, contaminated=i == 0), cost=1.0) for i in range(5)]
+    tally = L.tally_lift(("none", "forced"), [{"prompt": "p"}], paid)
+    assert L.cost_line(tally).startswith("cost per passed run: none - (0 of 5)")
+    assert L.cost_line(L.tally_lift(("none", "forced"), cases, results)) == "", "nothing billed"
+
+
 def test_a_fix_must_be_clear_not_a_threshold_crossed_once() -> None:
     assert L.clear_gain(3, 3, 0, 3), "0/3 -> 3/3 is a reproduced failure, fixed"
     assert not L.clear_gain(2, 3, 1, 3), "1/3 -> 2/3 happens by chance a quarter of the time"
@@ -397,6 +432,18 @@ def test_the_acceptance_rule() -> None:
     }  # fmt: skip
     for label, (given, expected) in table.items():
         assert L.judge(given)[0] == expected, (label, L.judge(given))
+    # Something that got worse is said first, whatever else is wrong with the round:
+    # a case that could not be graded, or a fix that did not land, must not hide it.
+    drop = ["'x' passed 5/5 → 2/5"]
+    hidden = L.judge(facts(new_ungraded=1, outcome_drops=drop))
+    assert hidden[0] == "REJECT" and "regression" in hidden[1][0], hidden
+    hidden = L.judge(facts(new_cases=[{"fixed": False, "grounded": False}], outcome_drops=drop))
+    assert hidden[0] == "REJECT" and "regression" in hidden[1][0], hidden
+    assert "still fail" in " ".join(hidden[1]), "and the failed fix is still reported"
+    assert L.judge(facts(new_inconclusive=1, outcome_drops=drop))[0] == "REJECT"
+    assert L.judge(facts(error_share=0.2, outcome_drops=drop))[0] == "INCONCLUSIVE", "a void batch"
+    unfixed = facts(new_ungraded=1, new_cases=[{"fixed": False, "grounded": False}])
+    assert L.judge(unfixed)[0] == "REJECT", "a fix that failed is known, whatever is not"
     # Without a grounded case, only a sealed-set gain beyond chance counts — not one prompt.
     nudged = dict(facts()["holdout"], cand_correct=42)
     assert L.judge(facts(new_cases=[], holdout=nudged))[0] == "REJECT"
@@ -405,6 +452,29 @@ def test_the_acceptance_rule() -> None:
     # A body edit is judged on outcome; routing and the holdout are not its evidence.
     body = facts(description_changed=False, body_changed=True, holdout=None, guards=[])
     assert L.judge(body)[0] == "ACCEPT"
+
+
+def test_compare_keeps_the_neighbours_as_committed() -> None:
+    # A change to a file several skills carry must not reach the baseline through a
+    # sibling: the agent reads siblings, and the old version then "knows" the new rule.
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        for name in ("one", "two"):
+            (tmp / "skills" / name).mkdir(parents=True)
+            (tmp / "skills" / name / "SKILL.md").write_text("old\n", encoding="utf-8")
+        git = ["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for argv in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--no-gpg-sign", "-m", "x"]):
+            subprocess.run([*git, *argv], check=True, capture_output=True)
+        two, new = tmp / "skills" / "two", tmp / "skills" / "new"
+        (two / "SKILL.md").write_text("changed\n", encoding="utf-8")
+        new.mkdir()
+        (new / "SKILL.md").write_text("not committed yet\n", encoding="utf-8")
+        held = L.as_committed(tmp, [two, new], tmp / "scratch")
+        assert [p.name for p in held] == ["two", "new"]
+        assert (held[0] / "SKILL.md").read_text(encoding="utf-8") == "old\n"
+        assert held[1] == new, "a sibling git does not know yet can only be taken as it is"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_holdout_reply_parsing_is_strict_about_content() -> None:

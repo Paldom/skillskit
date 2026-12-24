@@ -197,6 +197,14 @@ def test_without_a_brain_the_flow_is_the_old_one() -> None:
         assert "BRAIN FIRST" not in prompt and "--workspace" not in prompt
         assert not (bench.repo / ".local" / "BRAIN.md").exists()
         assert "live_evals.py" in prompt, "measuring the skills is part of the goal"
+        # What judges a /goal sees the conversation only, so the proof has to be put
+        # there; and a goal without a way out runs on when quota or a login is gone.
+        assert "run these commands last" in prompt and "`git log -1 --oneline`" in prompt
+        assert "\nStop - park an item" in prompt and "after 40 turns" in prompt
+        assert "`.local/dropped/`" in prompt, "nothing is committed, so nothing is deleted"
+        # `make check` fails a README without an icon, and the pick is the owner's.
+        assert "do not wait for it" in prompt
+        assert "/advise-max" in prompt and "/cross" not in prompt
         assert (bench.repo / "scripts" / "live_evals.py").is_file() and (
             bench.repo / ".git"
         ).is_dir()
@@ -216,6 +224,7 @@ def test_with_brainkit_the_repo_is_unchanged_and_the_brain_sits_beside_it() -> N
         assert (bench.repo / "skills").is_dir() and (bench.repo / ".git").is_dir()
         prompt = (bench.repo / ".local" / "PROMPT.md").read_text(encoding="utf-8")
         assert prompt.startswith("/goal ") and "live_evals.py" in prompt and len(prompt) <= 4000
+        assert len(prompt) - len("offset pagination") <= 3600, "room for an idea of 400 characters"
         # The prompt names the brain where it cannot be missed, and leaves the
         # commands to the note (they are this machine's, and long).
         said = f"Sources - BRAIN FIRST: this project's private brain is {bench.brain} ("
@@ -478,7 +487,10 @@ def test_the_goal_prompt_is_the_owners_and_never_outgrows_a_goal() -> None:
         # An idea that fits the prompt, but not once the prompt also names the brain:
         # refused before anything is created, and fine without a brain.
         argv = [sys.executable, str(SCAFFOLD), "demo-skills", "--dest", str(bench.tmp / "code")]
-        argv += [*COMMON[:-1], "x" * 520, "--brain-dir", str(bench.brain)]
+        # Sized from the template: a fixed length passed or failed with the temp path's.
+        template = (SCAFFOLD.parents[1] / "assets/template/.local/PROMPT.md").read_text("utf-8")
+        idea = "x" * (4000 - len(template))
+        argv += [*COMMON[:-1], idea, "--brain-dir", str(bench.brain)]
         tight = [*argv, "--brainkit", f"{sys.executable} {bench.fake}"]
         done = subprocess.run(tight, capture_output=True, text=True, check=False)
         assert done.returncode == 1 and "shorten --idea" in done.stderr, done.stderr
@@ -496,7 +508,7 @@ def test_the_goal_prompt_is_the_owners_and_never_outgrows_a_goal() -> None:
         assert goal.read_bytes() == seeded and (bench.repo / ".local" / "BRAIN.md").is_file()
         # The owner rewords the sources line: the prompt is theirs, and stays so.
         mine = seeded.decode("utf-8").replace("Sources: read ALL", "Sources: skim")
-        goal.write_text(mine.replace("x" * 520, "short idea"), encoding="utf-8")
+        goal.write_text(mine.replace(idea, "short idea"), encoding="utf-8")
         mine = goal.read_text(encoding="utf-8")
         done = bench.attach("--brain-dir", str(bench.brain))
         assert done.returncode == 0 and "no sources line as the scaffold writes it" in done.stderr

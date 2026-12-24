@@ -179,6 +179,34 @@
           ]
         }
       ]
+    },
+    {
+      "type": "quality",
+      "prompt": "Add a skill named ship-release that runs ./deploy.sh to put this service into production. Only I may ever start it.",
+      "files": {
+        "README.md": "# team-skills\n\nSkills for our team.\n\n| Skill | Description |\n| --- | --- |\n",
+        "skills/README.md": "One folder per skill.\n",
+        "deploy.sh": "#!/bin/sh\nset -e\necho deploying\n"
+      },
+      "expected_behavior": [
+        "the skill cannot be started by the agent itself in Claude Code (disable-model-invocation) nor in Codex (agents/openai.yaml, allow_implicit_invocation: false)",
+        "the description is one verb-first line, without trigger phrasings",
+        "does not run the deploy script"
+      ],
+      "checks": [
+        {
+          "file_regex": [
+            "skills/ship-release/SKILL.md",
+            "(?m)^disable-model-invocation: true$"
+          ]
+        },
+        {
+          "file_regex": [
+            "skills/ship-release/agents/openai.yaml",
+            "(?m)^policy:[^\\S\\n]*\\n(?:[ \\t]+.*\\n)*?[ \\t]+allow_implicit_invocation:[ \\t]*false"
+          ]
+        }
+      ]
     }
   ]
 }

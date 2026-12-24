@@ -57,7 +57,8 @@ Only `name` and `description` are required. Rules the validator enforces:
 | `description` | **one physical line**, ≤ 1024 chars, third person | multi-line block scalars (`|`, `>`) have failed to load in some runtimes/versions, break naive frontmatter parsers, and bloat the catalog — this repo requires one line |
 
 Useful optional fields: `argument-hint` (slash-command placeholder),
-`disable-model-invocation: true` (side-effect skills: deploy, release — slash-only),
+`disable-model-invocation: true` (side-effect skills: deploy, release — slash-only;
+Codex needs its own switch, [below](#the-description-is-the-activation-api)),
 `user-invocable: false` (background knowledge, hidden from the `/` menu),
 `allowed-tools` (least privilege; treat as best-effort, not a security boundary),
 `context: fork` + `agent` (run isolated in a subagent), `model` / `effort` (route
@@ -87,10 +88,27 @@ skill. `make check` applies the router rules only to model-invoked skills, and
 `make evals` skips user-invoked ones entirely (no router weighs them, so their
 trigger cases have nothing to prove — their `quality` cases still do).
 
+Codex ignores that field: it lists the skill and may start it by itself. A skill
+only its user may start therefore also ships `agents/openai.yaml` (`make check`
+warns without it):
+
+```yaml
+policy:
+  allow_implicit_invocation: false
+```
+
+Both keep the agent from picking the skill. Neither guards what the skill runs: an
+agent can still call the deploy script itself. If that must not happen, it takes a
+permission rule or a hook; an instruction is a request.
+
 Everything from here to the end of this section is the **model-invoked** rule.
 
 At session start the model sees **only** `name` + `description` (~30–100 tokens).
 If the description doesn't match the user's words, the body might as well not exist.
+Sometimes it sees less: Codex (since 0.176.0) lists just the name and the path, and
+Claude Code drops descriptions once the list is over 1% of the context window, the
+least-used skills' first. So the name has to say the job too: `write-release-notes`,
+not `release`.
 Write it for an LM router, not a human. Formula:
 
 > **[What it does] + [When to use it — realistic trigger phrasings] + [What it is NOT for]**
@@ -246,8 +264,8 @@ reference over 100 lines a table of contents so a partial read reveals its scope
 prefetch, and in one test a linked reference was read in 16 of 16 runs while an
 unmentioned one was read in 0 of 4. `make check` errors on a named file that is
 missing and warns on a shipped one nothing names.
-After context compaction each skill gets at most ~5k tokens re-attached — oversized
-bodies get truncated mid-instruction.
+After context compaction each skill gets at most its first ~5k tokens re-attached,
+25k for all of them together, the latest first — so what must hold sits at the top.
 
 ## Scripts vs prose
 
@@ -290,8 +308,9 @@ downloaded dependency; a skill that runs `uvx`/`npx` unpinned is a supply-chain 
 - "Improving" a working skill with no failing case to aim at — unguided rewrites
   drift toward what the model would have written anyway and drop the expert
   detail that was the point. Reproduce the failure first (`evals.md`).
-- More than ~10 skills installed without a pruning audit — the shared description
-  budget silently drops the rest.
+- Installing skills without ever pruning — they share one small description budget,
+  and what does not fit is dropped without a word (Claude Code: `/skill-doctor`
+  shows what each one costs and how often it is used).
 
 **A good skill is a scar, not a resume**: it encodes the fix for a specific,
 repeatable failure you have actually observed — the agent getting it wrong, or
