@@ -197,6 +197,14 @@ def test_without_a_brain_the_flow_is_the_old_one() -> None:
         assert "BRAIN FIRST" not in prompt and "--workspace" not in prompt
         assert not (bench.repo / ".local" / "BRAIN.md").exists()
         assert "live_evals.py" in prompt, "measuring the skills is part of the goal"
+        # What judges a /goal sees the conversation only, so the proof has to be put
+        # there; and a goal without a way out runs on when quota or a login is gone.
+        assert "run these commands last" in prompt and "`git log -1 --oneline`" in prompt
+        assert "\nStop - park an item" in prompt and "after 40 turns" in prompt
+        assert "`.local/dropped/`" in prompt, "nothing is committed, so nothing is deleted"
+        # `make check` fails a README without an icon, and the pick is the owner's.
+        assert "do not wait for it" in prompt
+        assert "/advise-max" in prompt and "/cross" not in prompt
         assert (bench.repo / "scripts" / "live_evals.py").is_file() and (
             bench.repo / ".git"
         ).is_dir()
@@ -216,6 +224,7 @@ def test_with_brainkit_the_repo_is_unchanged_and_the_brain_sits_beside_it() -> N
         assert (bench.repo / "skills").is_dir() and (bench.repo / ".git").is_dir()
         prompt = (bench.repo / ".local" / "PROMPT.md").read_text(encoding="utf-8")
         assert prompt.startswith("/goal ") and "live_evals.py" in prompt and len(prompt) <= 4000
+        assert len(prompt) - len("offset pagination") <= 3600, "room for an idea of 400 characters"
         # The prompt names the brain where it cannot be missed, and leaves the
         # commands to the note (they are this machine's, and long).
         said = f"Sources - BRAIN FIRST: this project's private brain is {bench.brain} ("

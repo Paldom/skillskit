@@ -203,7 +203,11 @@ Fewer than 5 countable runs per arm cannot carry a verdict.
 | `NO_MEASURED_EFFECT` | the interval spans zero | read the case prompts first: if they spell out what the skill supplies, it was never tested — add the one-line request as a case. Otherwise more trials, sharper checks, or delete: a skill the model does not need is context tax |
 | `UNMEASURED` | no gradable case | write `checks` |
 
-It also lists bundled files no forced run opened — instructions nobody follows.
+It also prints what the total hides: each case with fewer passes **with** the skill
+(two or more failures up — `HELPS` can stand on two cases won and one lost; at five
+runs that can still be chance, so read the runs), what one passed run cost in each
+arm (a skill can use more and still be cheaper per result, or the reverse), and the
+bundled files no forced run opened — instructions nobody follows.
 
 **There is no sandbox.** A run's working directory is a throwaway folder, but the
 agent reads and writes with your permissions, and `--allow-exec` adds its shell
@@ -267,9 +271,10 @@ model lacked. So an edit goes through a gate:
    the body and its bundled files. Small enough to review.
 3. `python3 scripts/live_evals.py compare --skill <name>` runs the committed
    version and the working tree side by side, interleaved, in the same
-   environment. A description edit is measured on routing, a body edit on outcome
-   with the skill forced — each can only move its own layer, so each is only
-   credited there.
+   environment: the skills beside it are the committed ones on both sides, so a
+   change to a file they share does not reach the old version through them. A
+   description edit is measured on routing, a body edit on outcome with the skill
+   forced — each can only move its own layer, so each is only credited there.
 4. **A person reads the diff and merges or discards.** The gate never commits.
 
 `ACCEPT` requires all of:
@@ -289,6 +294,8 @@ model lacked. So an edit goes through a gate:
 
 A description edit with no holdout, or one used more than five times, gets
 `INSUFFICIENT_EVIDENCE`. An edit that fixes nothing reproducible is `REJECT`: noise.
+Unless too many runs errored for the batch to count, anything that got worse is a
+`REJECT` that says "regression", whatever else is open.
 
 ## No harness in the repo?
 

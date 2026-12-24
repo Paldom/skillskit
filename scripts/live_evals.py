@@ -1122,8 +1122,11 @@ def success(arm: str, result: dict) -> bool:
 
 def tally_lift(arms: tuple[str, ...], cases: list[dict], results: dict) -> dict:
     """results[(arm, case_index)] -> list of lift_run dicts."""
-    keys = ("passed", "valid", "started", "loaded", "unloaded", "contaminated")
-    out: dict = {"arms": {arm: dict.fromkeys(keys, 0) for arm in arms}, "cases": []}
+    keys = ("passed", "valid", "solved", "started", "loaded", "unloaded", "contaminated")
+    out: dict = {
+        "arms": {arm: {**dict.fromkeys(keys, 0), "cost": 0.0} for arm in arms},
+        "cases": [],
+    }
     out.update(errors=0, runs=0, cost=0.0)
     for ci, case in enumerate(cases):
         row = {"id": prompt_id(case["prompt"]), "copy_through": bool(case.get("copy_through"))}
@@ -1142,8 +1145,42 @@ def tally_lift(arms: tuple[str, ...], cases: list[dict], results: dict) -> dict:
             if not row["copy_through"]:
                 box["passed"] += row[arm][0]
                 box["valid"] += row[arm][1]
+                # `passed` leans against the skill (a baseline that found it counts);
+                # what a result costs is asked of the runs that really had one.
+                box["solved"] += sum(1 for r in started if r["passed"])
+                box["cost"] = round(box["cost"] + sum(r["cost"] for r in started), 4)
         out["cases"].append(row)
     return out
+
+
+def dropped(now: tuple[int, int], before: tuple[int, int]) -> bool:
+    """(passed, ran) fell by more than one FAILED run: identical runs flip by one.
+
+    Counted in failures, not passes: a run lost to an error is no failure.
+    """
+    (won, ran), (base_won, base_ran) = now, before
+    if not ran or not base_ran:
+        return False
+    return (ran - won) > (base_ran - base_won) + 1 and won / ran < base_won / base_ran
+
+
+def worse_cases(tally: dict) -> list[int]:
+    """Counted cases with fewer passes with the skill: the total can say HELPS over them."""
+    rows = enumerate(tally["cases"])
+    return [i for i, r in rows if not r["copy_through"] and dropped(r["forced"], r["none"])]
+
+
+def cost_line(tally: dict) -> str:
+    """What one solved run cost in each arm, failed runs included ("" when nothing is billed)."""
+    arms = [(arm, tally["arms"][arm]) for arm in ("none", "forced")]
+    if not all(box["cost"] for _, box in arms):
+        return ""
+    each = [
+        f"{arm} {'$%.2f' % (box['cost'] / box['solved']) if box['solved'] else '-'} "
+        f"({box['solved']} of {box['valid']})"
+        for arm, box in arms
+    ]
+    return "cost per passed run: " + ", ".join(each)
 
 
 def lift_verdict(tally: dict) -> tuple[str, str]:
@@ -1312,6 +1349,16 @@ def cmd_lift(args) -> int:
             print(
                 f"  {box['none']['contaminated']} no-skill run(s) reached the skill — counted as passes"
             )
+        for ci in worse_cases(tally):
+            (none, of_none), (forced, of_forced) = (
+                tally["cases"][ci][a] for a in ("none", "forced")
+            )
+            print(
+                f"  fewer passes with the skill, read these runs: {none}/{of_none} → "
+                f"{forced}/{of_forced}  {cases[ci]['prompt'][:60]!r}"
+            )
+        if priced := cost_line(tally):
+            print(f"  {priced}")
         if idle := unopened(skill, results):
             print(f"  never opened in any forced run: {', '.join(idle[:5])}")
         print(f"  {verdict}  {summary}")
@@ -1469,6 +1516,7 @@ def cmd_holdout(args) -> int:
 
 def export_base(root: Path, rel: str, dest: Path) -> Path | None:
     """The skill folder as committed (HEAD), extracted under `dest`."""
+    dest = dest.resolve()  # through a linked temp dir every file would look like an escape
     proc = subprocess.run(
         ["git", "-C", str(root), "archive", "--format=tar", "HEAD", rel],
         capture_output=True,
@@ -1484,6 +1532,16 @@ def export_base(root: Path, rel: str, dest: Path) -> Path | None:
                 target.write_bytes(tar.extractfile(member).read())
                 target.chmod(member.mode & 0o777)  # a script that lost its x bit fails only here
     return dest / rel
+
+
+def as_committed(root: Path, skill_dirs: list[Path], dest: Path) -> list[Path]:
+    """The neighbours for BOTH sides of a comparison: as committed, not as edited.
+
+    Agents read the skills beside the one they use. With the working tree's
+    neighbours, a rule added to a file several skills carry reaches the baseline
+    too, and the edit under test looks like it changed nothing.
+    """
+    return [export_base(root, d.relative_to(root).as_posix(), dest) or d for d in skill_dirs]
 
 
 def structural_verdict(facts: dict) -> tuple[str, list[str]] | None:
@@ -1533,30 +1591,32 @@ def judge(facts: dict) -> tuple[str, list[str]]:
         return ("INSUFFICIENT_EVIDENCE", [facts.get("why_unmeasured") or "no case could be run"])
     if facts["error_share"] > MAX_ERROR_SHARE:
         return ("INCONCLUSIVE", [f"{facts['error_share']:.0%} of runs errored — the batch is void"])
+    unfixed = [c for c in facts["new_cases"] if not c["fixed"]]
+    still = [f"{len(unfixed)} newly added case(s) still fail on the candidate"] if unfixed else []
+    # Before anything that could end the round for a lesser reason: a new case that
+    # cannot be graded says "keep it, unverified", and must not say it over a drop.
+    # Only pairs measured on both sides are counted here, so what dropped did drop.
+    worse = []
+    for label, before, after in facts["guards"]:
+        for metric in ("missed", "false"):
+            if after[metric] > before[metric]:
+                worse.append(f"{label}: {metric} triggers went {before[metric]} → {after[metric]}")
+    worse += facts["outcome_drops"]
+    if worse:
+        return ("REJECT", ["regression — " + "; ".join(worse), *still])
     if facts["new_inconclusive"]:
         return ("INCONCLUSIVE", [f"{facts['new_inconclusive']} new case(s) lost trials to errors"])
     if facts["pairs_lost"] > MAX_ERROR_SHARE * max(1, facts["pairs"]):
         lost = f"{facts['pairs_lost']} of {facts['pairs']} existing cases lost trials to errors"
         return ("INCONCLUSIVE", [f"{lost} — a regression could be hiding there"])
+    if still:
+        return ("REJECT", still)
     if facts["new_ungraded"]:
         ungraded = f"{facts['new_ungraded']} new case(s) could not be graded"
         return (
             "INSUFFICIENT_EVIDENCE",
             [f"{ungraded} (wrong layer for this edit, no `checks`, or they need --allow-exec)"],
         )
-    unfixed = [c for c in facts["new_cases"] if not c["fixed"]]
-    if unfixed:
-        return ("REJECT", [f"{len(unfixed)} newly added case(s) still fail on the candidate"])
-    reasons = []
-    for label, before, after in facts["guards"]:
-        for metric in ("missed", "false"):
-            if after[metric] > before[metric]:
-                reasons.append(
-                    f"{label}: {metric} triggers went {before[metric]} → {after[metric]}"
-                )
-    reasons += facts["outcome_drops"]
-    if reasons:
-        return ("REJECT", ["regression — " + "; ".join(reasons)])
     grounded = [c for c in facts["new_cases"] if c["grounded"]]
     sealed = facts["holdout"]
     better_sealed = bool(sealed) and clear_gain(
@@ -1670,7 +1730,9 @@ def compare_outcome(
             f"  outcome  base {score['base']}/{n['base']}  cand {score['cand']}/{n['cand']}  {label!r}"
         )
         if case_key(case) in old:
-            if score["cand"] < score["base"] - 1:  # one run of slack: identical runs flip
+            facts["pairs"] += 1
+            facts["pairs_lost"] += min(n.values()) * 2 <= args.lift_trials
+            if dropped((score["cand"], n["cand"]), (score["base"], n["base"])):
                 drop = f"{score['base']}/{n['base']} → {score['cand']}/{n['cand']}"
                 facts["outcome_drops"].append(f"{label!r} passed {drop}")
         elif min(n.values()) < args.lift_trials:
@@ -1755,6 +1817,7 @@ def cmd_compare(args) -> int:
     facts.update(measured=False, error_share=0.0, new_inconclusive=0, new_ungraded=0)
     facts.update(new_cases=[], guards=[], outcome_drops=[], holdout=None, pairs=0, pairs_lost=0)
     others = [p for p in peers(skills, skill) if p != skill.path]
+    others = as_committed(args.root, others, scratch)
     quality = [
         c
         for c in cand_cases

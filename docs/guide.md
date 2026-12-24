@@ -87,6 +87,13 @@ What a good pack contains:
 cd <name> && claude        # then paste .local/PROMPT.md (starts with /goal)
 ```
 
+To leave it alone with the work, switch the session to auto mode first: a goal does
+not change what the agent has to ask you for. It ends when everything on its Done
+list is shown to hold, or when only parked items are open: a check that failed after
+three different fixes, or a step that needs quota, a login or something only you can
+give (at the latest after 40 turns). Then it says what is open; paste it again to go
+on. If your own usage limit is reached meanwhile, Claude Code pauses the goal.
+
 The prompt names the brain and says to ask it first, right under the
 idea: the session reads `.local/BRAIN.md` and asks the brain with the exact
 commands that note gives — as the public would — before it goes to the web, for

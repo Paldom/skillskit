@@ -49,8 +49,9 @@ treat `$ARGUMENTS` as the skill name or idea to scope in step 1.
    ceiling. Then research beyond it: web-search
    the topic for current facts, official docs, and prior art; verify anything
    load-bearing against primary sources, and cross-validate contested or
-   high-stakes facts (external APIs, schemas, security claims) with /cross when
-   available. Verified facts a skill depends on go into `skills/<name>/references/`
+   high-stakes facts (external APIs, schemas, security claims) with /advise-max when
+   available, unless the goal you run under already does it for the whole set (it sees
+   only the text you give it: never `.local/` or brain text). Verified facts a skill depends on go into `skills/<name>/references/`
    as cleaned, tracked files with their public source URL — never cite a
    `.local/` or brain path from a skill, never copy private notes into one.
 3. **Evals first.** Create `skills/<name>/evals/evals.json` per `docs/evals.md`:

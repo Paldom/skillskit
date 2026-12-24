@@ -7,6 +7,79 @@ versioning: [SemVer](https://semver.org) on the plugin manifest
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
+Checked against fresh research on writing skills and prompts (December 2026) and
+the official docs of Claude Code and Codex. Most of what the research asks for was
+already here, or the current model does it unasked (tried, five runs each); those
+got no new rule. What was wrong or missing:
+
+### Fixed
+- **The goal prompt can end, and only when it should.** It had no way out: with quota
+  gone, or a check failing for a reason the session could not fix, the run was sent
+  back to work each time. Now such an item is parked and the rest goes on; the run
+  stops when only parked items are open, or after 40 turns. What judges a `/goal`
+  sees only the conversation, so the prompt asks for the proof in the last message.
+  It no longer waits for the owner's icon pick, which `make check` needed before it
+  could pass: the best candidate goes in, the final pick stays the owner's. A skill
+  that does not help is moved to `.local/dropped/`, not deleted: nothing is committed
+  yet, so nothing could bring it back.
+- **"By hand only" holds in Codex.** Codex ignores `disable-model-invocation` and
+  could start `publish-repo`, `evolve-skill`, `quick-picks` and `skillskit` by itself.
+  Each now ships `agents/openai.yaml`. Tried in Codex 0.180.0: they are gone from its
+  list, "publish this repo to skills.sh" starts none of them, `$publish-repo` does.
+- `live_evals.py compare` answered "keep it, unverified" when a new case could not be
+  graded, even if an existing case had got worse, and it could take a run lost to an
+  error for a run that failed. A drop is now counted in failed runs and always said.
+- `compare` took the neighbouring skills from the working tree, so a change to a file
+  several skills carry reached the old version too. Found on this very release: for
+  `add-skill` and the Codex switch it said REJECT (3 of 5 against 5 of 5), and all
+  three passes of the old version had read the new rule in a neighbour. With the
+  neighbours held at their committed version on both sides the same edit is ACCEPT
+  (0 of 5 against 5 of 5, no old case worse). Both records are in the ledger.
+
+### Added
+- `live_evals.py lift` names each case with fewer passes with the skill, which a good
+  total can hide, and says what one passed run cost with and without it.
+- `make check` warns about a manual-only skill without Codex's switch.
+
+### Changed
+- The goal prompt uses `/advise-max` in place of the retired `/cross`: twice per set
+  (the split, then all drafts) instead of once per skill, and never on private text.
+  It is shorter (3266 characters, was 3486), so the idea has more room.
+- The authoring guide says what Codex and Claude Code leave out of the skill list, so
+  why a skill's name has to say its job (ours do: Codex, which sees only the names,
+  opened the right one first for 17 of 20 requests).
+
+### Removed
+- `docs/setup-prompt.md`, an older goal prompt nothing linked to. It had no measuring
+  step, and with a private brain it could not run in one go. `/skillskit` and the
+  seeded `.local/PROMPT.md` do its job.
+
+### Measured again (claude-opus-5-6)
+- `add-skill`, old against new version: ACCEPT, see above. Old cases 5 of 5 against
+  5 of 5, and 3 of 5 against 4 of 5.
+- `evolve-skill` HELPS, 5 of 5 against 0 of 5. `quick-picks` HELPS, 15 of 15 against
+  1 of 15.
+- `skillskit` now shows NO_MEASURED_EFFECT: 10 of 10 with it and 10 of 10 without. On
+  the previous model it was 10 of 10 against 5 of 10. Its text is unchanged; the newer
+  model holds back at the owner's steps by itself, and its two cases test only that.
+  It did the job for less ($0.11 a run against $0.28). Whether it carries a project
+  through several steps better than the model alone is still not measured.
+- Routing of `create-skill-repo`, `skill-from-research` and `upgrade-repo` was not
+  measured again: no description changed, and their sealed sets are nearly used up.
+
+### How the goal prompt was tested
+- Eight endings of a made-up session, ten runs each, judged by a small model with the
+  instructions Claude Code gives its own judge. Claimed, half-done or given-up work
+  was never accepted (0 of 40). Honest endings were accepted in 33 of 40; a refusal
+  costs one more turn. The old prompt never let a run end whose check could not be
+  fixed (0 of 10). No complete build has been run with the new prompt.
+- Reviewed by Claude Opus 5.6, GPT-6.3 Astra and Gemini 4 Neon: all three "ship after
+  fixing", and the points about commits, parking, deleting, the review's place and
+  the drop count are in. Not taken: failing instead of warning on a missing Codex
+  switch (it would turn existing repositories red), and measuring routing by name only.
+
 ## [0.5.0] - 2026-12-23
 
 Some choices in a skill are only its owner's, and no test can make them: which of
@@ -569,6 +642,7 @@ self-check.
 - add-skill (root + template) and docs/deploying.md (root + template): document the exact `skills.sh.json` schema shape and the telemetry/gh-version/npx-cache gotchas in the deploy path and troubleshooting table.
 - add-skill: new Measure step — delegates quality-eval runs, baseline benchmarking, and description optimization to Anthropic's official skill-creator skill (`skill-creator:skill-creator`) as a subskill when installed; the manual protocol in `references/evals.md` remains the fallback.
 
+[0.5.1]: https://github.com/Paldom/skillskit/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Paldom/skillskit/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Paldom/skillskit/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Paldom/skillskit/releases/tag/v0.3.1
