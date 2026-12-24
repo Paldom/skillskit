@@ -69,6 +69,13 @@ got no new rule. What was wrong or missing:
 - Routing of `create-skill-repo`, `skill-from-research` and `upgrade-repo` was not
   measured again: no description changed, and their sealed sets are nearly used up.
 
+### Published with open measurements
+- `make release-check` fails for six of the eight skills; published anyway, by the
+  owner's decision. `add-skill` failed its last routing test (the text has changed
+  since, its description has not). `skillskit` shows no measured effect, see above.
+  `create-skill-repo`, `skill-from-research`, `upgrade-repo` and `publish-repo` were
+  never measured for whether they help: their work reaches GitHub or needs a shell.
+
 ### How the goal prompt was tested
 - Eight endings of a made-up session, ten runs each, judged by a small model with the
   instructions Claude Code gives its own judge. Claimed, half-done or given-up work
