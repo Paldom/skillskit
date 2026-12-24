@@ -487,7 +487,10 @@ def test_the_goal_prompt_is_the_owners_and_never_outgrows_a_goal() -> None:
         # An idea that fits the prompt, but not once the prompt also names the brain:
         # refused before anything is created, and fine without a brain.
         argv = [sys.executable, str(SCAFFOLD), "demo-skills", "--dest", str(bench.tmp / "code")]
-        argv += [*COMMON[:-1], "x" * 520, "--brain-dir", str(bench.brain)]
+        # Sized from the template: a fixed length passed or failed with the temp path's.
+        template = (SCAFFOLD.parents[1] / "assets/template/.local/PROMPT.md").read_text("utf-8")
+        idea = "x" * (4000 - len(template))
+        argv += [*COMMON[:-1], idea, "--brain-dir", str(bench.brain)]
         tight = [*argv, "--brainkit", f"{sys.executable} {bench.fake}"]
         done = subprocess.run(tight, capture_output=True, text=True, check=False)
         assert done.returncode == 1 and "shorten --idea" in done.stderr, done.stderr
@@ -505,7 +508,7 @@ def test_the_goal_prompt_is_the_owners_and_never_outgrows_a_goal() -> None:
         assert goal.read_bytes() == seeded and (bench.repo / ".local" / "BRAIN.md").is_file()
         # The owner rewords the sources line: the prompt is theirs, and stays so.
         mine = seeded.decode("utf-8").replace("Sources: read ALL", "Sources: skim")
-        goal.write_text(mine.replace("x" * 520, "short idea"), encoding="utf-8")
+        goal.write_text(mine.replace(idea, "short idea"), encoding="utf-8")
         mine = goal.read_text(encoding="utf-8")
         done = bench.attach("--brain-dir", str(bench.brain))
         assert done.returncode == 0 and "no sources line as the scaffold writes it" in done.stderr
